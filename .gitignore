@@ -1,0 +1,36 @@
+# Snoop Gallery — git ignore
+# build outputs
+build/
+**/build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+
+# android
+.gradle/
+**/android/.gradle/
+**/android/local.properties
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+*.iml
+
+# signing secrets (never commit)
+**/key.properties
+*.jks
+*.keystore
+
+# ide
+.idea/
+.vscode/
+*.log
+
+# local artifacts
+preview/
+upstream-aves/
+*.apk
+*.aab
+outputs/
