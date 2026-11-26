@@ -9,6 +9,7 @@ import 'package:aves/widgets/settings/privacy/privacy.dart';
 import 'package:aves/widgets/settings/settings_definition.dart';
 import 'package:aves/widgets/settings/settings_mobile_page.dart';
 import 'package:aves/widgets/snoop/snoop_settings.dart';
+import 'package:aves/widgets/snoop/snoop_update_settings.dart';
 import 'package:aves/widgets/settings/settings_tv_page.dart';
 import 'package:aves/widgets/settings/thumbnails/thumbnails.dart';
 import 'package:aves/widgets/settings/video/video.dart';
@@ -23,6 +24,7 @@ class SettingsPage extends StatelessWidget {
 
   static final List<SettingsSection> sections = [
     SnoopSection(),
+    SnoopUpdateSection(),
     NavigationSection(),
     ThumbnailsSection(),
     ViewerSection(),

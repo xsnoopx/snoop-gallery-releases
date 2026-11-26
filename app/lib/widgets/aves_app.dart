@@ -46,6 +46,7 @@ import 'package:aves/widgets/navigation/tv_rail.dart';
 import 'package:aves/widgets/settings/app_export/items.dart';
 import 'package:aves/widgets/settings/language/locales.dart';
 import 'package:aves/widgets/settings/settings_action_delegate.dart';
+import 'package:aves/widgets/snoop/snoop_update_dialog.dart';
 import 'package:aves/widgets/welcome_page.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:aves_utils/aves_utils.dart';
@@ -198,6 +199,16 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
     _subscriptions.add(_analysisCompletionChannel.receiveBroadcastStream().listen((_) => _onAnalysisCompletion()));
     _subscriptions.add(_platformMessageChannel.receiveBroadcastStream().cast<Map>().listen(_onPlatformMessage));
     _appModeNotifier.addListener(_onAppModeChanged);
+
+    // Snoop Gallery: procura uma versão nova assim que o app abre
+    _appSetup.whenComplete(() {
+      Future.delayed(const Duration(seconds: 5), () {
+        if (!mounted) return;
+        final context = navigatorKey.currentContext;
+        if (context == null || !context.mounted) return;
+        checkSnoopUpdate(context);
+      });
+    });
 
     debugPrint('start listening to app lifecycle');
     WidgetsBinding.instance.addObserver(this);
