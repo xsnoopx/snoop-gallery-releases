@@ -22,14 +22,16 @@ class SnoopUpdate {
 
 /// Verifica, baixa e instala atualizações do Snoop Gallery sem passar pela Play Store.
 ///
-/// A checagem conversa com `snoop-apps.pages.dev/api/gallery-update`, que resolve o
-/// release mais recente do repositório privado no servidor (o token nunca vem pro app).
-/// O download continua por `/dl/gallery` e a instalação é feita pela intent do Android.
+/// A fonte principal é o repositório público `xsnoopx/snoop-gallery-releases`,
+/// que espelha os APKs assinados de cada versão: a API de releases do GitHub é
+/// pública, então o app não precisa de token nem depende do site estar no ar.
+/// Se o GitHub falhar, tenta o JSON do site (`/api/gallery-update`).
 class SnoopUpdateService {
-  static const _endpoint = 'https://snoop-apps.pages.dev/api/gallery-update';
+  static const _githubLatest = 'https://api.github.com/repos/xsnoopx/snoop-gallery-releases/releases/latest';
+  static const _siteLatest = 'https://snoop-apps.pages.dev/api/gallery-update';
   static const _channel = AvesMethodChannel('snoop/update');
 
-  static const _timeout = Duration(seconds: 20);
+  static const _timeout = Duration(seconds: 25);
 
   Future<String?> _currentVersion() async {
     try {
@@ -44,7 +46,10 @@ class SnoopUpdateService {
   Future<bool> _isArm64() async {
     try {
       final info = await deviceService.getAndroidInfo();
-      return info.supportedAbis.any((v) => v.contains('arm64'));
+      // the primary ABI is the first one: an x86_64 device with ARM translation
+      // also lists arm64, but should get the universal APK instead
+      final abis = info.supportedAbis;
+      return abis.isNotEmpty && abis.first.contains('arm64');
     } catch (e) {
       debugPrint('SnoopUpdate: failed to read ABI, error=$e');
       return false;
@@ -56,32 +61,78 @@ class SnoopUpdateService {
     final current = await _currentVersion();
     if (current == null) return null;
 
-    final http.Response res;
-    try {
-      res = await http.get(Uri.parse(_endpoint), headers: {'Accept': 'application/json'}).timeout(_timeout);
-    } catch (e) {
-      debugPrint('SnoopUpdate: check failed, error=$e');
+    var update = await _checkGithub(current);
+    update ??= await _checkSite(current);
+    if (update == null) {
+      debugPrint('SnoopUpdate: no update, current=$current');
       return null;
     }
-    if (res.statusCode != 200) {
-      debugPrint('SnoopUpdate: check status=${res.statusCode}');
+    debugPrint('SnoopUpdate: update available, current=$current latest=${update.version}');
+    return update;
+  }
+
+  Future<SnoopUpdate?> _checkGithub(String current) async {
+    final Map<String, dynamic> data;
+    try {
+      final res = await http.get(
+        Uri.parse(_githubLatest),
+        headers: {'Accept': 'application/vnd.github+json'}).timeout(_timeout);
+      if (res.statusCode != 200) {
+        debugPrint('SnoopUpdate: github status=${res.statusCode}');
+        return null;
+      }
+      data = json.decode(res.body) as Map<String, dynamic>;
+    } catch (e) {
+      debugPrint('SnoopUpdate: github check failed, error=$e');
       return null;
     }
 
+    final tag = (data['tag_name'] as String?)?.trim() ?? '';
+    final latest = tag.replaceFirst(RegExp('^v'), '');
+    if (latest.isEmpty || !_isNewer(latest, current)) return null;
+
+    final arm64 = await _isArm64();
+    final assets = <Map<String, dynamic>>[
+      for (final a in (data['assets'] as List?) ?? const [])
+        if (a is Map) Map<String, dynamic>.from(a),
+    ];
+
+    Map<String, dynamic>? find(String needle) {
+      for (final a in assets) {
+        final name = ((a['name'] as String?) ?? '').toLowerCase();
+        if (name.contains(needle)) return a;
+      }
+      return null;
+    }
+
+    final asset = arm64
+        ? (find('arm64') ?? find('universal') ?? find('.apk'))
+        : (find('universal') ?? find('arm64') ?? find('.apk'));
+
+    final url = asset?['browser_download_url'] as String?;
+    if (url == null) return null;
+
+    return SnoopUpdate(
+      version: latest,
+      notes: data['body'] as String?,
+      url: url,
+      size: (asset?['size'] as num?)?.toInt(),
+    );
+  }
+
+  Future<SnoopUpdate?> _checkSite(String current) async {
     final Map<String, dynamic> data;
     try {
+      final res = await http.get(Uri.parse(_siteLatest), headers: {'Accept': 'application/json'}).timeout(_timeout);
+      if (res.statusCode != 200) return null;
       data = json.decode(res.body) as Map<String, dynamic>;
     } catch (e) {
-      debugPrint('SnoopUpdate: invalid payload, error=$e');
+      debugPrint('SnoopUpdate: site check failed, error=$e');
       return null;
     }
 
     final latest = (data['version'] as String?)?.trim();
-    if (latest == null || latest.isEmpty) return null;
-    if (!_isNewer(latest, current)) {
-      debugPrint('SnoopUpdate: up to date, current=$current latest=$latest');
-      return null;
-    }
+    if (latest == null || latest.isEmpty || !_isNewer(latest, current)) return null;
 
     final arm64 = data['arm64'] as Map<String, dynamic>?;
     final universal = data['universal'] as Map<String, dynamic>?;
