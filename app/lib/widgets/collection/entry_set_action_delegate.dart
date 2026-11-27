@@ -56,6 +56,7 @@ import 'package:aves/widgets/filter_grids/albums_page.dart';
 import 'package:aves/widgets/map/map_page.dart';
 import 'package:aves/widgets/search/collection_search_page_route.dart';
 import 'package:aves/widgets/snoop/snoop_collage_page.dart';
+import 'package:aves/widgets/snoop/snoop_frame_page.dart';
 import 'package:aves/widgets/snoop/snoop_video_editor.dart';
 import 'package:aves/widgets/snoop/snoop_image_editor.dart';
 import 'package:aves/widgets/stats/stats_page.dart';
@@ -138,6 +139,7 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
       case .removeMetadata:
       case .resizeImage:
       case .makeCollage:
+      case .addFrame:
       case .editVideo:
         return isMain && isSelecting && !isTrash && canWrite;
       case .restore:
@@ -206,6 +208,7 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
       case .removeMetadata:
       case .resizeImage:
       case .makeCollage:
+      case .addFrame:
       case .editVideo:
         return hasSelection;
       // fab
@@ -293,6 +296,8 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
         _resizeImages(context);
       case .makeCollage:
         _makeCollage(context);
+      case .addFrame:
+        _addFrame(context);
       case .editVideo:
         _editVideo(context);
       // fab
@@ -359,6 +364,25 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
       showFeedback(context, FeedbackType.info, 'Colagem criada');
     }
   }
+  Future<void> _addFrame(BuildContext context) async {
+    final entries = _getTargetItems(context).where((entry) => entry.isImage).toList();
+    if (entries.isEmpty) {
+      showFeedback(context, FeedbackType.warn, 'Selecione pelo menos 1 foto');
+      return;
+    }
+    if (!await checkStoragePermissionForAlbums(context, entries.map((entry) => entry.directory).nonNulls.toSet(), entries: entries.toSet())) return;
+
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: SnoopFramePage.routeName),
+        builder: (context) => SnoopFramePage(entries: entries),
+      ),
+    );
+    if (saved == true && context.mounted) {
+      showFeedback(context, FeedbackType.info, 'Moldura aplicada');
+    }
+  }
+
   Future<void> _editVideo(BuildContext context) async {
     final entries = _getTargetItems(context).toList();
     if (entries.length != 1 || !entries.first.isVideo) {

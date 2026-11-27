@@ -7,33 +7,10 @@ import 'package:aves/widgets/snoop/snoop_collage_engine.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 
-/// Decorative frames that wrap the whole collage.
-enum SnoopFrame { none, polaroid, classic, tape, folded }
-
-const snoopFrameNames = <String>[
-  'Nenhuma',
-  'Polaroid',
-  'Clássica',
-  'Fita adesiva',
-  'Cantos dobrados',
-];
-
-const snoopFrameHints = <String>[
-  'Sem moldura, só a colagem.',
-  'Borda branca larga, com faixa grande embaixo.',
-  'Filete branco fino em toda a volta.',
-  'Três pedaços de fita segurando a foto.',
-  'Cantos dobrados como papel de scrapbook.',
-];
-
-/// Sticker glyphs. They are rendered with the platform emoji font, so the
-/// preview and the exported file show exactly the same artwork.
-const snoopStickerGlyphs = <String>[
-  '\u2764\uFE0F', '\u2B50', '\u2728', '\uD83C\uDF08', '\uD83C\uDF38', '\uD83D\uDD25',
-  '\uD83C\uDF89', '\uD83C\uDF88', '\uD83C\uDF40', '\u2600\uFE0F', '\uD83C\uDF19', '\uD83E\uDD8B',
-  '\uD83D\uDCAB', '\uD83C\uDF81', '\uD83D\uDCF8', '\uD83D\uDC9C', '\uD83D\uDE0D', '\uD83D\uDE02',
-  '\uD83E\uDD73', '\uD83D\uDC4D', '\uD83D\uDCAC', '\uD83C\uDF55', '\u2615', '\uD83C\uDF3B',
-];
+import 'package:aves/widgets/snoop/snoop_emojis.dart';
+import 'package:aves/widgets/snoop/snoop_frames.dart';
+export 'package:aves/widgets/snoop/snoop_emojis.dart';
+export 'package:aves/widgets/snoop/snoop_frames.dart';
 
 class SnoopSticker {
   const SnoopSticker({
@@ -187,7 +164,7 @@ void paintSnoopOverlay(
   hits?.clear();
   canvas.save();
   canvas.clipRect(Offset.zero & size);
-  _paintFrame(canvas, size, overlay.frame);
+  paintSnoopFrame(canvas, size, overlay.frame);
   for (var i = 0; i < overlay.stickers.length; i++) {
     final sticker = overlay.stickers[i];
     final rect = _paintSticker(canvas, size, sticker);
@@ -244,124 +221,6 @@ Rect? _paintTextBlock(Canvas canvas, Size size, SnoopTextBlock block) {
   painter.paint(canvas, Offset(-painter.width / 2, -painter.height / 2));
   canvas.restore();
   return Rect.fromCenter(center: centre, width: painter.width, height: painter.height);
-}
-
-// ---------------------------------------------------------------- frames
-
-void _paintFrame(Canvas canvas, Size size, SnoopFrame frame) {
-  final w = size.width, h = size.height;
-  switch (frame) {
-    case SnoopFrame.none:
-      return;
-    case SnoopFrame.polaroid:
-      final side = w * .05;
-      final bottom = h * .15;
-      final paint = Paint()..color = const Color(0xFFFDFDFB);
-      final shade = Paint()
-        ..shader = ui.Gradient.linear(
-          Offset(0, h - bottom),
-          Offset(0, h),
-          [const Color(0x14000000), const Color(0x00000000)],
-        );
-      canvas.drawRect(Rect.fromLTWH(0, 0, w, side), paint);
-      canvas.drawRect(Rect.fromLTWH(0, 0, side, h), paint);
-      canvas.drawRect(Rect.fromLTWH(w - side, 0, side, h), paint);
-      canvas.drawRect(Rect.fromLTWH(0, h - bottom, w, bottom), paint);
-      canvas.drawRect(Rect.fromLTWH(side, h - bottom, w - side * 2, bottom), shade);
-      canvas.drawRect(
-        Rect.fromLTWH(side, side, w - side * 2, h - side - bottom),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(1, w * .0022)
-          ..color = const Color(0x1A000000),
-      );
-      return;
-    case SnoopFrame.classic:
-      final side = w * .032;
-      final paint = Paint()..color = const Color(0xFFFDFDFB);
-      canvas.drawRect(Rect.fromLTWH(0, 0, w, side), paint);
-      canvas.drawRect(Rect.fromLTWH(0, h - side, w, side), paint);
-      canvas.drawRect(Rect.fromLTWH(0, 0, side, h), paint);
-      canvas.drawRect(Rect.fromLTWH(w - side, 0, side, h), paint);
-      canvas.drawRect(Rect.fromLTWH(side, side, w - side * 2, h - side * 2),
-          Paint()..style = PaintingStyle.stroke..strokeWidth = math.max(1, w * .003)..color = const Color(0x22000000));
-      return;
-    case SnoopFrame.tape:
-      _tape(canvas, w, Offset(w * .16, h * .06), -.42, w * .30);
-      _tape(canvas, w, Offset(w * .84, h * .05), .36, w * .30);
-      _tape(canvas, w, Offset(w * .58, h * .96), .06, w * .26);
-      return;
-    case SnoopFrame.folded:
-      _fold(canvas, w, h, topLeft: true);
-      _fold(canvas, w, h, topLeft: false);
-      _foldBottom(canvas, w, h);
-      return;
-  }
-}
-
-void _tape(Canvas canvas, double w, Offset centre, double angle, double width) {
-  final rect = Rect.fromCenter(center: Offset.zero, width: width, height: width * .30);
-  canvas.save();
-  canvas.translate(centre.dx, centre.dy);
-  canvas.rotate(angle);
-  canvas.drawRect(rect, Paint()..color = const Color(0xA6EFEFEA));
-  canvas.drawRect(rect.deflate(width * .012), Paint()..color = const Color(0x40FFFFFF));
-  final edge = Paint()
-    ..color = const Color(0x33000000)
-    ..strokeWidth = math.max(1, w * .0015);
-  canvas.drawLine(rect.bottomLeft, rect.bottomRight, edge);
-  canvas.drawLine(rect.topRight, rect.bottomRight, edge);
-  canvas.restore();
-}
-
-void _fold(Canvas canvas, double w, double h, {required bool topLeft}) {
-  final k = w * .085;
-  final path = Path();
-  if (topLeft) {
-    path
-      ..moveTo(0, 0)
-      ..lineTo(k, 0)
-      ..lineTo(0, k)
-      ..close();
-  } else {
-    path
-      ..moveTo(w, 0)
-      ..lineTo(w - k, 0)
-      ..lineTo(w, k)
-      ..close();
-  }
-  canvas.drawPath(path, Paint()..color = const Color(0xFFF4F1EA));
-  final inner = Path();
-  if (topLeft) {
-    inner
-      ..moveTo(k, 0)
-      ..lineTo(0, k)
-      ..lineTo(k * .42, k * .42)
-      ..close();
-  } else {
-    inner
-      ..moveTo(w - k, 0)
-      ..lineTo(w, k)
-      ..lineTo(w - k * .42, k * .42)
-      ..close();
-  }
-  canvas.drawPath(inner, Paint()..color = const Color(0x1F000000));
-}
-
-void _foldBottom(Canvas canvas, double w, double h) {
-  final k = w * .085;
-  final path = Path()
-    ..moveTo(w, h)
-    ..lineTo(w - k, h)
-    ..lineTo(w, h - k)
-    ..close();
-  canvas.drawPath(path, Paint()..color = const Color(0xFFF4F1EA));
-  final inner = Path()
-    ..moveTo(w - k, h)
-    ..lineTo(w, h - k)
-    ..lineTo(w - k * .42, h - k * .42)
-    ..close();
-  canvas.drawPath(inner, Paint()..color = const Color(0x1F000000));
 }
 
 // ---------------------------------------------------------------- caption
@@ -422,17 +281,22 @@ Future<Uint8List?> renderSnoopCollageExport(
   final composed = await picture.toImage(pixels.width, pixels.height);
   base.dispose();
   try {
-    if (transparent) {
-      final data = await composed.toByteData(format: ui.ImageByteFormat.png);
-      return data?.buffer.asUint8List();
-    }
-    final raw = await composed.toByteData(format: ui.ImageByteFormat.rawRgba);
-    if (raw == null) return null;
-    return _encodeJpeg(_JpegJob(raw.buffer.asUint8List(), pixels.width, pixels.height));
+    return await encodeSnoopUiImage(composed, png: transparent);
   } finally {
     composed.dispose();
     picture.dispose();
   }
+}
+
+/// PNG for transparent artwork, high quality JPEG otherwise.
+Future<Uint8List?> encodeSnoopUiImage(ui.Image image, {bool png = false}) async {
+  if (png) {
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data?.buffer.asUint8List();
+  }
+  final raw = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  if (raw == null) return null;
+  return _encodeJpeg(_JpegJob(raw.buffer.asUint8List(), image.width, image.height));
 }
 
 Future<ui.Image> _decodeRgba(SnoopCollagePixels pixels) {
@@ -476,12 +340,21 @@ class SnoopCollageOverlayView extends StatefulWidget {
     this.editable = true,
     this.onChanged,
     this.onTapTarget,
+    this.onBackgroundScaleStart,
+    this.onBackgroundScaleUpdate,
+    this.onBackgroundScaleEnd,
   });
 
   final SnoopCollageOverlay overlay;
   final bool editable;
   final ValueChanged<SnoopCollageOverlay>? onChanged;
   final ValueChanged<SnoopOverlayTarget>? onTapTarget;
+
+  /// Gestures that start outside every sticker and text belong to the photos
+  /// below, so the collage page pans and zooms the cells with them.
+  final ValueChanged<Offset>? onBackgroundScaleStart;
+  final ValueChanged<ScaleUpdateDetails>? onBackgroundScaleUpdate;
+  final VoidCallback? onBackgroundScaleEnd;
 
   @override
   State<SnoopCollageOverlayView> createState() => _SnoopCollageOverlayViewState();
@@ -490,8 +363,7 @@ class SnoopCollageOverlayView extends StatefulWidget {
 class _SnoopCollageOverlayViewState extends State<SnoopCollageOverlayView> {
   final _hits = <SnoopOverlayHit>[];
   SnoopOverlayTarget? _dragTarget;
-  Offset _dragFrom = Offset.zero;
-  double _startX = 0, _startY = 0;
+  double _dragX = 0, _dragY = 0;
   Size _size = Size.zero;
 
   SnoopOverlayTarget? _hitAt(Offset point) {
@@ -501,31 +373,38 @@ class _SnoopCollageOverlayViewState extends State<SnoopCollageOverlayView> {
     return null;
   }
 
-  void _begin(DragStartDetails details) {
-    if (!widget.editable) return;
-    final target = _hitAt(details.localPosition);
+  void _begin(ScaleStartDetails details) {
+    final target = widget.editable ? _hitAt(details.localFocalPoint) : null;
     _dragTarget = target;
-    if (target == null) return;
+    if (target == null) {
+      widget.onBackgroundScaleStart?.call(details.localFocalPoint);
+      return;
+    }
     final overlay = widget.overlay;
     if (target.isText) {
       final block = overlay.texts[target.index];
-      _startX = block.x;
-      _startY = block.y;
+      _dragX = block.x;
+      _dragY = block.y;
     } else {
       final sticker = overlay.stickers[target.index];
-      _startX = sticker.x;
-      _startY = sticker.y;
+      _dragX = sticker.x;
+      _dragY = sticker.y;
     }
-    _dragFrom = details.localPosition;
   }
 
-  void _update(DragUpdateDetails details) {
+  void _update(ScaleUpdateDetails details) {
     final target = _dragTarget;
-    if (target == null || _size.width <= 0 || _size.height <= 0) return;
-    final dx = (details.localPosition.dx - _dragFrom.dx) / _size.width;
-    final dy = (details.localPosition.dy - _dragFrom.dy) / _size.height;
-    final x = (_startX + dx).clamp(.02, .98);
-    final y = (_startY + dy).clamp(.02, .98);
+    if (target == null) {
+      widget.onBackgroundScaleUpdate?.call(details);
+      return;
+    }
+    if (_size.width <= 0 || _size.height <= 0) return;
+    final dx = details.focalPointDelta.dx / _size.width;
+    final dy = details.focalPointDelta.dy / _size.height;
+    final x = (_dragX + dx).clamp(.02, .98);
+    final y = (_dragY + dy).clamp(.02, .98);
+    _dragX = x;
+    _dragY = y;
     final overlay = widget.overlay;
     if (target.isText) {
       final texts = List<SnoopTextBlock>.from(overlay.texts);
@@ -553,9 +432,12 @@ class _SnoopCollageOverlayViewState extends State<SnoopCollageOverlayView> {
           // translucent on purpose: taps still reach the photo cells below,
           // dragging moves the sticker, long pressing opens its editor.
           behavior: HitTestBehavior.translucent,
-          onPanStart: _begin,
-          onPanUpdate: _update,
-          onPanEnd: (_) => _dragTarget = null,
+          onScaleStart: _begin,
+          onScaleUpdate: _update,
+          onScaleEnd: (_) {
+            _dragTarget = null;
+            widget.onBackgroundScaleEnd?.call();
+          },
           onLongPressStart: _longPress,
           child: CustomPaint(
             painter: _SnoopOverlayPainter(widget.overlay, _hits),

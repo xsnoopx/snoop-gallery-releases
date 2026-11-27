@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:aves/model/entry/entry.dart';
 import 'package:aves/model/entry/extensions/images.dart';
 import 'package:aves/widgets/snoop/snoop_collage_engine.dart';
 import 'package:aves/widgets/snoop/snoop_collage_overlay.dart';
+import 'package:aves/widgets/snoop/snoop_emojis.dart';
 import 'package:aves/widgets/snoop/snoop_image_editor.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:material_ui/material_ui.dart';
@@ -57,6 +59,7 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
   final _entries = <AvesEntry>[];
   final _available = <AvesEntry>[];
   final _bytes = <String, Uint8List>{};
+  final _images = <String, ui.Image>{};
   final _transforms = <int, List<int>>{};
 
   late List<SnoopCollageLayout> _layouts;
@@ -79,6 +82,12 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
   var _transparent = false;
   var _loading = true;
   var _saving = false;
+
+  // preview geometry, kept so the gesture handlers can hit test the cells
+  Size? _previewSize;
+  var _gestureCell = -1;
+  var _gestureStart = const [100, 0, 0, 0, 0];
+  var _gesturePan = Offset.zero;
 
   SnoopCollageOverlay get _overlay => SnoopCollageOverlay(
         frame: _frame,
@@ -124,11 +133,30 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
       final bytes = await readSnoopEntryBytes(entry);
       if (bytes != null) loaded[entry.uri] = bytes;
     }
+    final images = <String, ui.Image>{};
+    for (final entry in _entries) {
+      final bytes = loaded[entry.uri];
+      if (bytes == null) continue;
+      final image = await _decodePreview(bytes);
+      if (image != null) images[entry.uri] = image;
+    }
     if (!mounted) return;
     setState(() {
       _bytes.addAll(loaded);
+      _images.addAll(images);
       _loading = false;
     });
+  }
+
+  /// Small decode used only by the preview; the export re-reads the originals.
+  Future<ui.Image?> _decodePreview(Uint8List bytes) async {
+    try {
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 1100);
+      final frame = await codec.getNextFrame();
+      return frame.image;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _save() async {
@@ -142,7 +170,7 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
       final bytes = i < _entries.length ? _bytes[_entries[i].uri] : null;
       if (bytes == null) break;
       sources.add(bytes);
-      transforms.addAll(_transforms[i] ?? const [100, 0, 0]);
+      transforms.addAll(_transformOf(i));
     }
     final job = SnoopCollageJob(
       sources: sources,
@@ -228,6 +256,7 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
           width = height * _aspect;
         }
         final size = Size(width, height);
+        _previewSize = size;
         return Center(
           child: SizedBox(
             width: width,
@@ -241,12 +270,17 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
                   else
                     ColoredBox(color: Color(0xFF000000 | _background)),
                   _filtered(
-                    Stack(
-                      fit: StackFit.expand,
-                      clipBehavior: Clip.hardEdge,
-                      children: [
-                        for (var i = 0; i < _layout.cellCount; i++) _buildCell(i, size),
-                      ],
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (details) => _tapCell(details.localPosition, size),
+                      child: CustomPaint(
+                        painter: _CellPainter(
+                          cells: _cellSpecs(size),
+                          shape: _shape,
+                          radius: _radius,
+                        ),
+                        size: size,
+                      ),
                     ),
                   ),
                   SnoopCollageOverlayView(
@@ -256,6 +290,9 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
                       _texts = overlay.texts;
                     }),
                     onTapTarget: _editOverlayTarget,
+                    onBackgroundScaleStart: _beginCellGesture,
+                    onBackgroundScaleUpdate: _updateCellGesture,
+                    onBackgroundScaleEnd: () => _gestureCell = -1,
                   ),
                 ],
               ),
@@ -266,61 +303,135 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
     );
   }
 
-  Widget _buildCell(int index, Size size) {
+  /// Rect of a collage cell, in preview pixels.
+  Rect _cellRect(int index, Size size) {
     final inset = _border / 2;
-    final left = _layout.left(index) * size.width + inset;
-    final top = _layout.top(index) * size.height + inset;
-    final width = math.max(1.0, _layout.width(index) * size.width - inset * 2);
-    final height = math.max(1.0, _layout.height(index) * size.height - inset * 2);
-    final bytes = index < _entries.length ? _bytes[_entries[index].uri] : null;
-    final transform = _transforms[index] ?? const [100, 0, 0];
-
-    Widget child;
-    if (bytes == null) {
-      child = GestureDetector(
-        onTap: _addPhotos,
-        child: const ColoredBox(
-          color: Color(0xFF1A1A22),
-          child: Center(child: Icon(Icons.add_photo_alternate_outlined, color: Colors.white24, size: 26)),
-        ),
-      );
-    } else {
-      Widget image = Image.memory(
-        bytes,
-        width: width,
-        height: height,
-        fit: BoxFit.cover,
-        cacheWidth: 900,
-        gaplessPlayback: true,
-        filterQuality: FilterQuality.medium,
-      );
-      if (transform[2] == 1) image = Transform.flip(flipX: true, child: image);
-      final turns = transform[1] % 4;
-      if (turns != 0) image = Transform.rotate(angle: turns * math.pi / 2, child: image);
-      var scale = transform[0] / 100;
-      if (turns.isOdd) scale *= math.max(width, height) / math.min(width, height);
-      if ((scale - 1).abs() > .001) image = Transform.scale(scale: scale, child: image);
-      child = GestureDetector(onTap: () => _editCell(index), child: image);
-    }
-
-    return Positioned(
-      left: left,
-      top: top,
-      width: width,
-      height: height,
-      child: SizedBox(width: width, height: height, child: _clipShape(child)),
+    return Rect.fromLTWH(
+      _layout.left(index) * size.width + inset,
+      _layout.top(index) * size.height + inset,
+      math.max(1.0, _layout.width(index) * size.width - inset * 2),
+      math.max(1.0, _layout.height(index) * size.height - inset * 2),
     );
   }
 
-  Widget _clipShape(Widget child) {
-    switch (_shape) {
-      case 1:
-        return ClipRRect(borderRadius: BorderRadius.circular(_radius), child: child);
-      case 2:
-        return ClipOval(child: child);
-      default:
-        return ClipRect(child: child);
+  int _cellAt(Offset point, Size size) {
+    for (var i = _layout.cellCount - 1; i >= 0; i--) {
+      if (_cellRect(i, size).contains(point)) return i;
     }
+    return -1;
+  }
+
+  /// [zoom, quarter turns, flip, panX, panY] of a cell, padded for old data.
+  List<int> _transformOf(int index) {
+    final raw = _transforms[index];
+    return [
+      raw != null && raw.isNotEmpty ? raw[0] : 100,
+      raw != null && raw.length > 1 ? raw[1] : 0,
+      raw != null && raw.length > 2 ? raw[2] : 0,
+      raw != null && raw.length > 3 ? raw[3] : 0,
+      raw != null && raw.length > 4 ? raw[4] : 0,
+    ];
+  }
+
+  List<_CellSpec> _cellSpecs(Size size) {
+    final specs = <_CellSpec>[];
+    for (var i = 0; i < _layout.cellCount; i++) {
+      final rect = _cellRect(i, size);
+      final image = i < _entries.length ? _images[_entries[i].uri] : null;
+      if (image == null) {
+        specs.add(_CellSpec(rect: rect, image: null));
+        continue;
+      }
+      final transform = _transformOf(i);
+      specs.add(
+        _CellSpec(
+          rect: rect,
+          image: image,
+          zoom: transform[0] / 100,
+          turns: transform[1] % 4,
+          flip: transform[2] == 1,
+          panX: transform[3] / 100,
+          panY: transform[4] / 100,
+        ),
+      );
+    }
+    // mix mode stacks two photos in the same cell, the second one faded
+    if (_mixMode && _layout.cellCount == 1 && _entries.length > 1) {
+      final image = _images[_entries[1].uri];
+      if (image != null) {
+        final transform = _transformOf(1);
+        specs.add(
+          _CellSpec(
+            rect: _cellRect(0, size),
+            image: image,
+            zoom: transform[0] / 100,
+            turns: transform[1] % 4,
+            flip: transform[2] == 1,
+            panX: transform[3] / 100,
+            panY: transform[4] / 100,
+            opacity: (_mixOpacity / 100).clamp(0.0, 1.0),
+          ),
+        );
+      }
+    }
+    return specs;
+  }
+
+  void _tapCell(Offset point, Size size) {
+    final index = _cellAt(point, size);
+    if (index < 0) return;
+    final hasPhoto = index < _entries.length && _images.containsKey(_entries[index].uri);
+    if (!hasPhoto) {
+      _addPhotos();
+    } else {
+      _editCell(index);
+    }
+  }
+
+  void _beginCellGesture(Offset point) {
+    final size = _previewSize;
+    if (size == null) return;
+    final index = _cellAt(point, size);
+    _gestureCell = index;
+    if (index < 0) return;
+    if (index >= _entries.length || !_images.containsKey(_entries[index].uri)) {
+      _gestureCell = -1;
+      return;
+    }
+    _gestureStart = _transformOf(index);
+    _gesturePan = Offset(_gestureStart[3] / 100, _gestureStart[4] / 100);
+  }
+
+  void _updateCellGesture(ScaleUpdateDetails details) {
+    final index = _gestureCell;
+    final size = _previewSize;
+    if (index < 0 || size == null) return;
+    final image = index < _entries.length ? _images[_entries[index].uri] : null;
+    if (image == null) return;
+    final rect = _cellRect(index, size);
+    final turns = _gestureStart[1] % 4;
+    final iw = image.width.toDouble(), ih = image.height.toDouble();
+    final evenW = turns.isOdd ? ih : iw;
+    final evenH = turns.isOdd ? iw : ih;
+    final zoom = (_gestureStart[0] / 100 * details.scale).clamp(1.0, 4.0);
+    // the photo always covers the cell; zoom exposes the hidden borders
+    final cover = math.max(rect.width / evenW, rect.height / evenH) * zoom;
+    final freeX = math.max(0.0, evenW * cover - rect.width);
+    final freeY = math.max(0.0, evenH * cover - rect.height);
+    var panX = _gesturePan.dx;
+    var panY = _gesturePan.dy;
+    if (freeX > .5) panX += details.focalPointDelta.dx * 2 / freeX;
+    if (freeY > .5) panY += details.focalPointDelta.dy * 2 / freeY;
+    _gesturePan = Offset(panX.clamp(-1.0, 1.0), panY.clamp(-1.0, 1.0));
+    setState(() {
+      _transforms[index] = [
+        (zoom * 100).round(),
+        turns,
+        _gestureStart[2],
+        (_gesturePan.dx * 100).round(),
+        (_gesturePan.dy * 100).round(),
+      ];
+    });
   }
 
   Future<void> _editOverlayTarget(SnoopOverlayTarget target) async {
@@ -344,6 +455,8 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
   }
 
   Future<void> _pickSticker() async {
+    final categories = snoopEmojiGroups.keys.toList(growable: false);
+    var category = 0;
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF14141B),
@@ -369,18 +482,48 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
                 ),
                 const SizedBox(height: 10),
                 SizedBox(
-                  height: 190,
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: categories.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final selected = index == category;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () => setSheetState(() => category = index),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: selected ? const Color(0xFF8B5CF6) : const Color(0xFF22222C),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            categories[index],
+                            style: TextStyle(color: selected ? Colors.white : Colors.white70, fontSize: 13),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 262,
                   child: GridView.builder(
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 6, mainAxisSpacing: 4, crossAxisSpacing: 4),
-                    itemCount: snoopStickerGlyphs.length,
-                    itemBuilder: (context, index) => InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () {
-                        setState(() => _stickers = [..._stickers, SnoopSticker(glyph: index)]);
-                        setSheetState(() {});
-                      },
-                      child: Center(child: Text(snoopStickerGlyphs[index], style: const TextStyle(fontSize: 26))),
-                    ),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, mainAxisSpacing: 2, crossAxisSpacing: 2),
+                    itemCount: snoopEmojiGroups[categories[category]]!.length,
+                    itemBuilder: (context, index) {
+                      final glyph = snoopEmojiGroups[categories[category]]![index];
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          setState(() => _stickers = [..._stickers, SnoopSticker(glyph: snoopStickerGlyphs.indexOf(glyph))]);
+                          setSheetState(() {});
+                        },
+                        child: Center(child: Text(glyph, style: const TextStyle(fontSize: 24))),
+                      );
+                    },
                   ),
                 ),
                 if (_stickers.isNotEmpty) ...[
@@ -985,6 +1128,7 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
   }
 
   Future<void> _pickFrame() async {
+    var group = math.max(0, snoopFrameGroups.indexWhere((entry) => entry.frames.contains(_frame)));
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF14141B),
@@ -993,36 +1137,91 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
         builder: (sheetContext, setSheetState) => SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6),
-                  child: Text('Moldura', style: TextStyle(color: Colors.white, fontSize: 16)),
-                ),
-                const SizedBox(height: 8),
-                for (var i = 0; i < snoopFrameNames.length; i++)
-                  ListTile(
-                    onTap: () {
-                      setState(() => _frame = SnoopFrame.values[i]);
-                      Navigator.of(sheetContext).pop();
-                    },
-                    leading: Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: Colors.white12),
-                      ),
-                      padding: const EdgeInsets.all(2),
-                      child: CustomPaint(painter: _FrameThumbPainter(SnoopFrame.values[i])),
+                Row(
+                  children: [
+                    const Expanded(child: Text('Moldura', style: TextStyle(color: Colors.white, fontSize: 16))),
+                    TextButton(
+                      onPressed: () {
+                        setState(() => _frame = SnoopFrame.none);
+                        Navigator.of(sheetContext).pop();
+                      },
+                      child: const Text('Sem moldura'),
                     ),
-                    title: Text(snoopFrameNames[i], style: const TextStyle(color: Colors.white)),
-                    subtitle: Text(snoopFrameHints[i], style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                    trailing: _frame == SnoopFrame.values[i] ? const Icon(Icons.check_circle, color: Color(0xFF8B5CF6)) : null,
+                    TextButton(onPressed: () => Navigator.of(sheetContext).pop(), child: const Text('Fechar')),
+                  ],
+                ),
+                const Text(
+                  'Moldura decorativa em volta da colagem inteira. Desenhada em vetor, fica nítida no arquivo final.',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: snoopFrameGroups.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final selected = index == group;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () => setSheetState(() => group = index),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: selected ? const Color(0xFF8B5CF6) : const Color(0xFF22222C),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            snoopFrameGroups[index].name,
+                            style: TextStyle(color: selected ? Colors.white : Colors.white70, fontSize: 13),
+                          ),
+                        ),
+                      );
+                    },
                   ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 292,
+                  child: GridView.builder(
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: .72,
+                    ),
+                    itemCount: snoopFrameGroups[group].frames.length,
+                    itemBuilder: (context, index) {
+                      final frame = snoopFrameGroups[group].frames[index];
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          setState(() => _frame = frame);
+                          Navigator.of(sheetContext).pop();
+                        },
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SnoopFrameThumb(frame: frame, size: 62, selected: _frame == frame),
+                            const SizedBox(height: 4),
+                            Text(
+                              snoopFrameName(frame),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white70, fontSize: 11),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
               ],
             ),
           ),
@@ -1067,7 +1266,7 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
                       border: Border.all(color: Colors.white24),
                     ),
                     padding: const EdgeInsets.all(3),
-                    child: CustomPaint(painter: _FrameThumbPainter(template.frame)),
+                    child: SnoopFrameThumb(frame: template.frame, size: 40, radius: 5),
                   ),
                   title: Text(template.name, style: const TextStyle(color: Colors.white)),
                   subtitle: Text(template.hint, style: const TextStyle(color: Colors.white54, fontSize: 12)),
@@ -1314,7 +1513,7 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
   }
 
   Future<void> _editCell(int index) async {
-    final transform = List<int>.from(_transforms[index] ?? const [100, 0, 0]);
+    final transform = _transformOf(index);
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF14141B),
@@ -1357,16 +1556,34 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
                     ),
                   ],
                 ),
+                const Text(
+                  'Na prévia: arraste a foto para mover e use dois dedos para o zoom.',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
                 Text('Zoom: ${(transform[0] / 100).toStringAsFixed(1)}x', style: const TextStyle(color: Colors.white)),
                 Slider(
                   value: transform[0] / 100,
                   min: 1,
-                  max: 2.5,
-                  divisions: 15,
+                  max: 3,
+                  divisions: 20,
                   onChanged: (v) {
                     setSheetState(() => transform[0] = (v * 100).round());
                     setState(() => _transforms[index] = List<int>.from(transform));
                   },
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      setSheetState(() {
+                        transform[3] = 0;
+                        transform[4] = 0;
+                      });
+                      setState(() => _transforms[index] = List<int>.from(transform));
+                    },
+                    icon: const Icon(Icons.center_focus_strong_outlined),
+                    label: const Text('Centralizar'),
+                  ),
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1576,19 +1793,96 @@ class _CheckerPainter extends CustomPainter {
   bool shouldRepaint(covariant _CheckerPainter oldDelegate) => false;
 }
 
-class _FrameThumbPainter extends CustomPainter {
-  const _FrameThumbPainter(this.frame);
+/// One photo of the collage, already placed and transformed.
+class _CellSpec {
+  const _CellSpec({
+    required this.rect,
+    required this.image,
+    this.zoom = 1,
+    this.turns = 0,
+    this.flip = false,
+    this.panX = 0,
+    this.panY = 0,
+    this.opacity = 1,
+  });
 
-  final SnoopFrame frame;
+  final Rect rect;
+  final ui.Image? image;
+  final double zoom;
+  final int turns;
+  final bool flip;
+  final double panX;
+  final double panY;
+  final double opacity;
+}
+
+/// Draws every cell with the very same math the exporter uses, so what the
+/// preview shows after a pinch is what lands in the saved image.
+class _CellPainter extends CustomPainter {
+  const _CellPainter({required this.cells, required this.shape, required this.radius});
+
+  final List<_CellSpec> cells;
+  final int shape;
+  final double radius;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF3A3A44));
-    paintSnoopOverlay(canvas, size, SnoopCollageOverlay(frame: frame));
+    for (final cell in cells) {
+      final image = cell.image;
+      canvas.save();
+      final path = Path();
+      switch (shape) {
+        case 1:
+          path.addRRect(RRect.fromRectAndRadius(cell.rect, Radius.circular(radius)));
+        case 2:
+          path.addOval(cell.rect);
+        default:
+          path.addRect(cell.rect);
+      }
+      canvas.clipPath(path);
+      if (image == null) {
+        canvas.drawRect(cell.rect, Paint()..color = const Color(0xFF1A1A22));
+        final icon = TextPainter(
+          text: TextSpan(
+            text: String.fromCharCode(Icons.add_photo_alternate_outlined.codePoint),
+            style: TextStyle(
+              fontFamily: Icons.add_photo_alternate_outlined.fontFamily,
+              fontSize: math.min(cell.rect.width, cell.rect.height) * .22,
+              color: const Color(0x3DFFFFFF),
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        icon.paint(canvas, cell.rect.center - Offset(icon.width / 2, icon.height / 2));
+        canvas.restore();
+        continue;
+      }
+      final iw = image.width.toDouble(), ih = image.height.toDouble();
+      final odd = cell.turns.isOdd;
+      final evenW = odd ? ih : iw;
+      final evenH = odd ? iw : ih;
+      final scale = math.max(cell.rect.width / evenW, cell.rect.height / evenH) * cell.zoom;
+      final freeX = math.max(0.0, evenW * scale - cell.rect.width);
+      final freeY = math.max(0.0, evenH * scale - cell.rect.height);
+      final dx = freeX / 2 * cell.panX.clamp(-1.0, 1.0);
+      final dy = freeY / 2 * cell.panY.clamp(-1.0, 1.0);
+      canvas.translate(cell.rect.center.dx + dx, cell.rect.center.dy + dy);
+      if (cell.turns != 0) canvas.rotate(cell.turns * math.pi / 2);
+      if (cell.flip) canvas.scale(-1, 1);
+      final paint = Paint()..filterQuality = FilterQuality.medium;
+      if (cell.opacity < 1) paint.color = Colors.white.withValues(alpha: cell.opacity);
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, iw, ih),
+        Rect.fromCenter(center: Offset.zero, width: iw * scale, height: ih * scale),
+        paint,
+      );
+      canvas.restore();
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _FrameThumbPainter oldDelegate) => oldDelegate.frame != frame;
+  bool shouldRepaint(covariant _CellPainter oldDelegate) => true;
 }
 
 /// Human readable file name for an exported collage,

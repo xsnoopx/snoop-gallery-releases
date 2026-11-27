@@ -39,6 +39,7 @@ enum EntrySetAction {
   removeMetadata,
   resizeImage,
   makeCollage,
+  addFrame,
   editVideo,
   // fab
   pickCollectionFilters,
@@ -133,6 +134,7 @@ class EntrySetActions {
   static const edit = <EntrySetAction>[
     .resizeImage,
     .makeCollage,
+    .addFrame,
     .editVideo,
     .editDate,
     .editLocation,

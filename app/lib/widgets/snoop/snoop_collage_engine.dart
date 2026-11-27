@@ -243,9 +243,15 @@ SnoopCollagePixels? renderCollage(SnoopCollageJob job) {
     final cellH = (job.cells[slot * 4 + 3] * height).round() - inset * 2;
     if (cellW < 8 || cellH < 8) continue;
 
-    final transform = i * 3 + 2 < job.transforms.length
-        ? job.transforms.sublist(i * 3, i * 3 + 3)
-        : const [100, 0, 0];
+    // [zoom, quarter turns, flip, panX, panY]
+    final List<int> transform;
+    if (i * 5 + 4 < job.transforms.length) {
+      transform = job.transforms.sublist(i * 5, i * 5 + 5);
+    } else if (i * 3 + 2 < job.transforms.length) {
+      transform = job.transforms.sublist(i * 3, i * 3 + 3);
+    } else {
+      transform = const [100, 0, 0, 0, 0];
+    }
     final opacity = count == 1 && i == 1 ? job.mixOpacity : 100;
     final painted = _paintCell(
       buffer: buffer,
@@ -258,6 +264,8 @@ SnoopCollagePixels? renderCollage(SnoopCollageJob job) {
       zoom: transform[0] / 100,
       turns: transform[1],
       flip: transform[2] == 1,
+      panX: transform.length > 3 ? transform[3] / 100 : 0,
+      panY: transform.length > 4 ? transform[4] / 100 : 0,
       opacity: opacity,
     );
     if (!painted) continue;
@@ -298,6 +306,8 @@ bool _paintCell({
   required double zoom,
   required int turns,
   required bool flip,
+  required double panX,
+  required double panY,
   required int opacity,
 }) {
   var image = img.decodeImage(bytes);
@@ -307,19 +317,9 @@ bool _paintCell({
   image = img.bakeOrientation(image);
   if (turns % 4 != 0) image = img.copyRotate(image, angle: 90 * (turns % 4));
   if (flip) image = img.flipHorizontal(image);
-  if (zoom > 1.01) {
-    final cropW = math.max(2, (image.width / zoom).round());
-    final cropH = math.max(2, (image.height / zoom).round());
-    image = img.copyCrop(
-      image,
-      x: math.max(0, (image.width - cropW) ~/ 2),
-      y: math.max(0, (image.height - cropH) ~/ 2),
-      width: cropW,
-      height: cropH,
-    );
-  }
-
-  final scale = math.max(cellW / image.width, cellH / image.height);
+  // cover the cell, then apply the zoom and the pan chosen by the user
+  final cover = math.max(cellW / image.width, cellH / image.height);
+  final scale = cover * (zoom < 1 ? 1 : zoom);
   final scaledW = math.max(cellW, (image.width * scale).round());
   final scaledH = math.max(cellH, (image.height * scale).round());
   final fitted = img.copyResize(
@@ -328,8 +328,11 @@ bool _paintCell({
     height: scaledH,
     interpolation: img.Interpolation.cubic,
   );
-  final offsetX = (scaledW - cellW) ~/ 2;
-  final offsetY = (scaledH - cellH) ~/ 2;
+  // pan -1..1 walks the photo from one edge of the cell to the other
+  final freeX = math.max(0, scaledW - cellW);
+  final freeY = math.max(0, scaledH - cellH);
+  final offsetX = ((freeX / 2) * (1 + panX.clamp(-1.0, 1.0))).round().clamp(0, freeX);
+  final offsetY = ((freeY / 2) * (1 + panY.clamp(-1.0, 1.0))).round().clamp(0, freeY);
   final pixels = fitted.getBytes(order: img.ChannelOrder.rgb);
   final stride = fitted.width * 3;
 

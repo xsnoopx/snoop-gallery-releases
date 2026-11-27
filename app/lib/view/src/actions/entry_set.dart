@@ -53,6 +53,7 @@ extension ExtraEntrySetActionView on EntrySetAction {
       .removeMetadata => l10n.entryInfoActionRemoveMetadata,
       .resizeImage => 'Ajustar tamanho',
       .makeCollage => 'Criar colagem',
+      .addFrame => 'Colocar moldura',
       .editVideo => 'Editar vídeo',
       // fab
       .pickCollectionFilters => l10n.pickTooltip,
@@ -109,6 +110,7 @@ extension ExtraEntrySetActionView on EntrySetAction {
       .editTags => AIcons.tag,
       .resizeImage => Icons.photo_size_select_large,
       .makeCollage => Icons.grid_view,
+      .addFrame => Icons.filter_frames,
       .editVideo => Icons.movie_edit,
       .removeMetadata => AIcons.clear,
       // fab
