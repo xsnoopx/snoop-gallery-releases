@@ -1,0 +1,26 @@
+name: panorama
+description: Panorama -- A 360-degree panorama viewer.
+homepage: https://github.com/zesage/panorama
+publish_to: none
+
+version: 0.4.1
+
+environment:
+  sdk: ">=3.13.2 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_cube:
+  material_ui:
+  motion_sensors:
+    git:
+      url: https://github.com/deckerst/aves_panorama_motion_sensors.git
+      ref: aves
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints:
+
+flutter:

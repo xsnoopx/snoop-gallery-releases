@@ -125,11 +125,9 @@ packages:
   community_charts_flutter:
     dependency: "direct main"
     description:
-      path: community_charts_flutter
-      ref: aves
-      resolved-ref: "9b0edd47ff6fb7c505bf9aab8a2c7009b1ce19d7"
-      url: "https://github.com/deckerst/flutter_community_charts.git"
-    source: git
+      path: "third_party/community_charts_flutter"
+      relative: true
+    source: path
     version: "1.0.4"
   connectivity_plus:
     dependency: "direct main"
@@ -254,11 +252,9 @@ packages:
   dlna_dart:
     dependency: "direct main"
     description:
-      path: "."
-      ref: aves
-      resolved-ref: "8fb4d1eabc23c50e53dec563942ff7800c992aa6"
-      url: "https://github.com/deckerst/dlna-dart.git"
-    source: git
+      path: "third_party/dlna_dart"
+      relative: true
+    source: path
     version: "0.1.1"
   dynamic_color:
     dependency: "direct main"
@@ -295,11 +291,9 @@ packages:
   expansion_tile_card:
     dependency: "direct main"
     description:
-      path: "."
-      ref: HEAD
-      resolved-ref: "3b00fa0fe7f0aa4936c3495430d7afbce76c74b7"
-      url: "https://github.com/deckerst/expansion_tile_card.git"
-    source: git
+      path: "third_party/expansion_tile_card"
+      relative: true
+    source: path
     version: "3.0.0"
   fake_async:
     dependency: transitive
@@ -360,11 +354,9 @@ packages:
   floating:
     dependency: "direct main"
     description:
-      path: "."
-      ref: agp9
-      resolved-ref: fd08b433eb05c81d32294d8b875e4651015a3e03
-      url: "https://github.com/deckerst/floating.git"
-    source: git
+      path: "third_party/floating"
+      relative: true
+    source: path
     version: "6.0.0"
   fluster:
     dependency: "direct main"
@@ -411,11 +403,9 @@ packages:
   flutter_hijri_rrule:
     dependency: "direct main"
     description:
-      path: "."
-      ref: aves
-      resolved-ref: "3f1fb063f9e96de3f049e24ab3f78ecb64413d1b"
-      url: "https://github.com/deckerst/flutter_hijri_rrule"
-    source: git
+      path: "third_party/flutter_hijri_rrule"
+      relative: true
+    source: path
     version: "1.0.2"
   flutter_lints:
     dependency: "direct dev"
@@ -433,11 +423,9 @@ packages:
   flutter_localizations_plus:
     dependency: "direct main"
     description:
-      path: "."
-      ref: HEAD
-      resolved-ref: "1cea5fa91ec64a7a8e663e8c5afca6c11ab23485"
-      url: "https://github.com/deckerst/flutter_localizations_plus.git"
-    source: git
+      path: "third_party/flutter_localizations_plus"
+      relative: true
+    source: path
     version: "0.0.1"
   flutter_map:
     dependency: "direct main"
@@ -474,11 +462,9 @@ packages:
   flutter_staggered_animations:
     dependency: "direct main"
     description:
-      path: "."
-      ref: aves
-      resolved-ref: e474c5f67050f9a04e4e5b65e33e46bd2ccfdc53
-      url: "https://github.com/deckerst/flutter_staggered_animations"
-    source: git
+      path: "third_party/flutter_staggered_animations"
+      relative: true
+    source: path
     version: "1.1.1"
   flutter_test:
     dependency: "direct dev"
@@ -811,11 +797,9 @@ packages:
   media_kit_video:
     dependency: "direct overridden"
     description:
-      path: media_kit_video
-      ref: video_controller_disposal
-      resolved-ref: "9e2ac22120d4c4b270150bfe7b63845b08c06e58"
-      url: "https://github.com/deckerst/media-kit.git"
-    source: git
+      path: "third_party/media_kit_video"
+      relative: true
+    source: path
     version: "2.0.1"
   meta:
     dependency: transitive
@@ -909,11 +893,9 @@ packages:
   overlay_support:
     dependency: "direct main"
     description:
-      path: "."
-      ref: aves
-      resolved-ref: ef569e1de54c568ee71e4772f624ffd78f69d64e
-      url: "https://github.com/deckerst/overlay_support.git"
-    source: git
+      path: "third_party/overlay_support"
+      relative: true
+    source: path
     version: "2.1.2"
   package_config:
     dependency: transitive
@@ -942,11 +924,9 @@ packages:
   panorama:
     dependency: "direct main"
     description:
-      path: "."
-      ref: aves
-      resolved-ref: "1f186c8e5dbf618b2d9d950b79a50eaad6f0084a"
-      url: "https://github.com/deckerst/aves_panorama.git"
-    source: git
+      path: "third_party/panorama"
+      relative: true
+    source: path
     version: "0.4.1"
   path:
     dependency: "direct main"
@@ -1039,11 +1019,9 @@ packages:
   percent_indicator:
     dependency: "direct main"
     description:
-      path: "."
-      ref: aves
-      resolved-ref: "71643a4c2ce9b8f8fbd4645cb479a0ee0fe3d2c3"
-      url: "https://github.com/deckerst/flutter_percent_indicator.git"
-    source: git
+      path: "third_party/percent_indicator"
+      relative: true
+    source: path
     version: "4.2.5"
   permission_handler:
     dependency: "direct main"
@@ -1477,11 +1455,9 @@ packages:
   streams_channel:
     dependency: "direct main"
     description:
-      path: "."
-      ref: HEAD
-      resolved-ref: "35a9b0fcc0e97f756756c0010fb223129c2d832c"
-      url: "https://github.com/deckerst/aves_streams_channel.git"
-    source: git
+      path: "third_party/streams_channel"
+      relative: true
+    source: path
     version: "0.3.0"
   string_scanner:
     dependency: transitive

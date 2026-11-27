@@ -79,6 +79,10 @@ android {
     packaging {
         // exclude redundant `BouncyCastle` subpackage files
         resources.excludes.add("META-INF/LICENSE.md")
+        // JNA ships desktop binaries that Android never loads
+        resources.excludes.add("com/sun/jna/**/*.dll")
+        resources.excludes.add("com/sun/jna/**/*.dylib")
+        resources.excludes.add("com/sun/jna/**/*.a")
     }
 
     signingConfigs {

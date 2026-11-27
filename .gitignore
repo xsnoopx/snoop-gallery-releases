@@ -34,3 +34,4 @@ upstream-aves/
 *.apk
 *.aab
 outputs/
+dist/

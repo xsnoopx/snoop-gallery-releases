@@ -26,6 +26,8 @@ flutter build apk --release --flavor libre --target lib/main_libre.dart
 
 O APK sai em `app/build/app/outputs/flutter-apk/`.
 
+Todas as dependências que o Aves busca do GitHub já estão copiadas em `app/third_party/` e declaradas como `path`. O build não depende de nenhum repositório de terceiros.
+
 ### Assinatura
 
 O build de release usa `android/key.properties` + `android/app/snoop-release.jks` (ambos **fora do repositório**).

@@ -1,6 +1,6 @@
 name: aves
 description: Snoop Gallery - a Snoop-styled photo and video gallery for Android.
-repository: https://github.com/deckerst/aves
+repository: https://github.com/xsnoopx/snoop-gallery
 publish_to: none
 
 # version bump checklist:
@@ -69,46 +69,33 @@ dependencies:
     path: plugins/aves_utils
   collection:
   community_charts_flutter:
-    git:
-      url: https://github.com/deckerst/flutter_community_charts.git
-      ref: aves
-      path: community_charts_flutter
+    path: third_party/community_charts_flutter
   connectivity_plus:
   country_code:
   csv:
   custom_rounded_rectangle_border:
   device_info_plus:
   dlna_dart:
-    git:
-      url: https://github.com/deckerst/dlna-dart.git
-      ref: aves
+    path: third_party/dlna_dart
   dynamic_color:
   equatable:
   event_bus:
   expansion_tile_card:
-    git:
-      url: https://github.com/deckerst/expansion_tile_card.git
+    path: third_party/expansion_tile_card
   flex_color_picker:
   floating:
-    git:
-      url: https://github.com/deckerst/floating.git
-      ref: agp9
+    path: third_party/floating
   fluster:
   flutter_displaymode:
   flutter_highlight:
   flutter_hijri_rrule:
-    git:
-      url: https://github.com/deckerst/flutter_hijri_rrule
-      ref: aves
+    path: third_party/flutter_hijri_rrule
   flutter_localizations_plus:
-    git:
-      url: https://github.com/deckerst/flutter_localizations_plus.git
+    path: third_party/flutter_localizations_plus
   flutter_map:
   flutter_markdown_plus:
   flutter_staggered_animations:
-    git:
-      url: https://github.com/deckerst/flutter_staggered_animations
-      ref: aves
+    path: third_party/flutter_staggered_animations
   get_it:
   gpx:
   highlight:
@@ -124,21 +111,15 @@ dependencies:
   material_ui:
   network_info_plus:
   overlay_support:
-    git:
-      url: https://github.com/deckerst/overlay_support.git
-      ref: aves
+    path: third_party/overlay_support
   package_info_plus:
   panorama:
-    git:
-      url: https://github.com/deckerst/aves_panorama.git
-      ref: aves
+    path: third_party/panorama
   path:
   pattern_lock:
   pdf:
   percent_indicator:
-    git:
-      url: https://github.com/deckerst/flutter_percent_indicator.git
-      ref: aves
+    path: third_party/percent_indicator
   permission_handler:
   pin_code_fields:
   printing:
@@ -152,8 +133,7 @@ dependencies:
   sqflite:
   stack_trace:
   streams_channel:
-    git:
-      url: https://github.com/deckerst/aves_streams_channel.git
+    path: third_party/streams_channel
   synchronized:
   url_launcher:
   # `vector_map_tiles` v10.0.0-beta API is unclear to provide sprites
@@ -165,10 +145,7 @@ dependencies:
 
 dependency_overrides:
   media_kit_video:
-    git:
-      url: https://github.com/deckerst/media-kit.git
-      path: media_kit_video
-      ref: video_controller_disposal
+    path: third_party/media_kit_video
 
 dev_dependencies:
   flutter_test:

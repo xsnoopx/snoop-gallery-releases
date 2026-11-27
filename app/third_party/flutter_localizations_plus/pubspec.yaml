@@ -1,0 +1,25 @@
+name: flutter_localizations_plus
+description: Localization package for Flutter to support locales not already supported by `flutter_localizations`.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ">=3.13.2 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_ui:
+  intl:
+  kurd_localization:
+    git:
+      url: https://github.com/deckerst/flutter_kurd_localization
+      ref: aves
+  material_ui:
+
+dev_dependencies:
+  flutter_lints:
+
+flutter:
