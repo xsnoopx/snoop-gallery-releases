@@ -69,7 +69,7 @@ class _SnoopLockSettingsPageState extends State<SnoopLockSettingsPage> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text(
-                  'O cadeado fixa o app em tela cheia, esconde a barra de status e bloqueia home, recentes e notificacoes. Prints de tela ficam bloqueados enquanto o modo estiver ativo.',
+                  'O cadeado cobre o app com a tela de bloqueio e bloqueia prints de tela enquanto estiver ativo. Para sair, toque no cadeado e confirme a senha: nao existe gesto nem atalho do sistema para desbloquear.',
                   style: TextStyle(color: _dim, fontSize: 13),
                 ),
               ),

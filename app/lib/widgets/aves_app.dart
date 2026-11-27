@@ -47,7 +47,6 @@ import 'package:aves/widgets/settings/app_export/items.dart';
 import 'package:aves/widgets/settings/language/locales.dart';
 import 'package:aves/widgets/settings/settings_action_delegate.dart';
 import 'package:aves/widgets/snoop/snoop_update_dialog.dart';
-import 'package:aves/widgets/welcome_page.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:aves_utils/aves_utils.dart';
 import 'package:collection/collection.dart';
@@ -419,7 +418,8 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
     }
   }
 
-  static Widget getFirstPage({Map<String, Object?>? intentData}) => settings.hasAcceptedTerms ? HomePage(intentData: intentData) : const WelcomePage();
+  // Snoop Gallery: the welcome/terms page is skipped, the app opens straight into the gallery.
+  static Widget getFirstPage({Map<String, Object?>? intentData}) => HomePage(intentData: intentData);
 
   Size? _getScreenSize(BuildContext context) {
     final view = View.of(context);

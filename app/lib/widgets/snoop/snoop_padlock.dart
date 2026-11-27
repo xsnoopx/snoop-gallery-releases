@@ -38,8 +38,19 @@ class _SnoopPadlockButtonState extends State<SnoopPadlockButton> {
       messenger?.showSnackBar(const SnackBar(content: Text('O cadeado só atua nas pastas/álbuns escolhidos em Ajustes › Modo Privativo')));
       return;
     }
+    if (!await snoopLock.canProtect()) {
+      messenger?.showSnackBar(const SnackBar(content: Text('Defina a senha do cadeado em Ajustes › Modo Privativo antes de usar o bloqueio')));
+      return;
+    }
     final ok = await snoopLock.activate();
-    messenger?.showSnackBar(SnackBar(content: Text(ok ? 'Modo Privativo ativado' : 'Não foi possível ativar o Modo Privativo')));
+    if (!ok) {
+      messenger?.showSnackBar(const SnackBar(content: Text('Não foi possível ativar o Modo Privativo')));
+      return;
+    }
+    if (!mounted) return;
+    // Snoop Gallery: the lock is enforced in app (no system screen pinning dialog/hint).
+    // The lock screen is the only surface until the user taps the padlock again.
+    Navigator.of(context, rootNavigator: true).push(SnoopLockPage.route());
   }
 
   /// The padlock is only actionable when the visible content belongs to the
@@ -190,7 +201,10 @@ class _SnoopUnlockSheetState extends State<SnoopUnlockSheet> {
               child: const Icon(Icons.lock, color: _gold, size: 28),
             ),
             const SizedBox(height: 12),
-            const Text('Modo Privativo', style: TextStyle(color: _tx, fontSize: 20, fontWeight: FontWeight.w700)),
+            const Text(
+              'Modo Privativo',
+              style: TextStyle(color: _tx, fontSize: 20, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 4),
             Text(
               hasPin ? 'Digite a senha do cadeado' : 'Confirme a senha do celular para destravar',
@@ -202,7 +216,11 @@ class _SnoopUnlockSheetState extends State<SnoopUnlockSheet> {
               _buildDots(),
               if (_error != null) ...[
                 const SizedBox(height: 10),
-                Text(_error!, style: const TextStyle(color: _danger, fontSize: 13), textAlign: TextAlign.center),
+                Text(
+                  _error!,
+                  style: const TextStyle(color: _danger, fontSize: 13),
+                  textAlign: TextAlign.center,
+                ),
               ],
               const SizedBox(height: 14),
               _buildKeypad(),
@@ -217,7 +235,11 @@ class _SnoopUnlockSheetState extends State<SnoopUnlockSheet> {
             ],
             if (!hasPin && _error != null) ...[
               const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(color: _danger, fontSize: 13), textAlign: TextAlign.center),
+              Text(
+                _error!,
+                style: const TextStyle(color: _danger, fontSize: 13),
+                textAlign: TextAlign.center,
+              ),
             ],
             const SizedBox(height: 6),
             TextButton(
@@ -296,6 +318,87 @@ class _SnoopUnlockSheetState extends State<SnoopUnlockSheet> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Full screen shown while the "Modo Privativo" is active.
+///
+/// It replaces the platform screen pinning (which made Android display its own
+/// "pin app" dialog and the "swipe up to unpin" hint). Here the only way out is
+/// tapping the padlock and confirming the PIN (or the device credential).
+class SnoopLockPage extends StatefulWidget {
+  const SnoopLockPage({super.key});
+
+  static Route<void> route() => PageRouteBuilder<void>(
+    opaque: true,
+    barrierColor: _surface,
+    transitionDuration: const Duration(milliseconds: 180),
+    pageBuilder: (_, _, _) => const SnoopLockPage(),
+    transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
+  );
+
+  @override
+  State<SnoopLockPage> createState() => _SnoopLockPageState();
+}
+
+class _SnoopLockPageState extends State<SnoopLockPage> {
+  Future<void> _unlock() async {
+    final unlocked = await showSnoopUnlockSheet(context);
+    if (unlocked && mounted) {
+      // imperative pop on purpose: `maybePop` would be blocked by the `PopScope` below
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: _surface,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GestureDetector(
+                  onTap: _unlock,
+                  child: Container(
+                    width: 116,
+                    height: 116,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _gold.withValues(alpha: 0.12),
+                      border: Border.all(color: _gold.withValues(alpha: 0.45)),
+                    ),
+                    child: const Icon(Icons.lock, color: _gold, size: 52),
+                  ),
+                ),
+                const SizedBox(height: 26),
+                const Text(
+                  'Modo Privativo',
+                  style: TextStyle(color: _tx, fontSize: 22, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Toque no cadeado para desbloquear',
+                  style: TextStyle(color: _dim, fontSize: 15),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 28),
+                FilledButton.icon(
+                  onPressed: _unlock,
+                  icon: const Icon(Icons.lock_open_outlined),
+                  label: const Text('Desbloquear'),
+                  style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -183,95 +183,126 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
     final drawerButtonStyle = ButtonStyle(
       padding: WidgetStateProperty.all(const EdgeInsetsDirectional.only(start: 12, end: 16)),
     );
+    // Snoop Gallery: the drawer header sits on a branded aurora artwork.
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      color: colorScheme.primary,
-      child: SafeArea(
-        bottom: false,
-        child: OutlinedButtonTheme(
-          data: OutlinedButtonThemeData(
-            style: ButtonStyle(
-              foregroundColor: WidgetStateProperty.all<Color>(onPrimary),
-              overlayColor: WidgetStateProperty.all<Color>(onPrimary.withValues(alpha: .12)),
-              iconColor: WidgetStateProperty.all<Color>(onPrimary),
-              side: WidgetStateProperty.all<BorderSide>(BorderSide(width: 1, color: onPrimary.withValues(alpha: .24))),
+      decoration: BoxDecoration(
+        color: colorScheme.primary,
+        image: const DecorationImage(
+          image: AssetImage('assets/snoop_drawer_bg.jpg'),
+          fit: BoxFit.cover,
+          alignment: Alignment.topCenter,
+          opacity: .98,
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: .18),
+                      Colors.black.withValues(alpha: 0),
+                      Colors.black.withValues(alpha: .35),
+                    ],
+                    stops: const [0, .45, 1],
+                  ),
+                ),
+              ),
             ),
           ),
-          child: Column(
-            crossAxisAlignment: .start,
-            children: [
-              const SizedBox(height: 6),
-              Align(
-                alignment: .centerStart,
-                child: Wrap(
-                  spacing: 16,
-                  crossAxisAlignment: .center,
-                  children: [
-                    const AvesLogo(size: 48),
-                    OutlinedText(
-                      textSpans: [
-                        TextSpan(
-                          text: appName,
-                          style: AStyles.appNameStyle(context, appName).copyWith(
-                            color: Colors.white,
-                            fontSize: 38,
-                            fontWeight: .w300,
-                          ),
+          SafeArea(
+            bottom: false,
+            child: OutlinedButtonTheme(
+              data: OutlinedButtonThemeData(
+                style: ButtonStyle(
+                  foregroundColor: WidgetStateProperty.all<Color>(onPrimary),
+                  overlayColor: WidgetStateProperty.all<Color>(onPrimary.withValues(alpha: .12)),
+                  iconColor: WidgetStateProperty.all<Color>(onPrimary),
+                  side: WidgetStateProperty.all<BorderSide>(BorderSide(width: 1, color: onPrimary.withValues(alpha: .24))),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: .start,
+                children: [
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: .centerStart,
+                    child: Wrap(
+                      spacing: 16,
+                      crossAxisAlignment: .center,
+                      children: [
+                        const AvesLogo(size: 64),
+                        OutlinedText(
+                          textSpans: [
+                            TextSpan(
+                              text: appName,
+                              style: AStyles.appNameStyle(context, appName).copyWith(
+                                color: Colors.white,
+                                fontSize: 38,
+                                fontWeight: .w300,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    // key is expected by test driver
-                    key: const Key('drawer-about-button'),
-                    onPressed: () => goTo(AboutPage.routeName, (_) => const AboutPage()),
-                    style: drawerButtonStyle,
-                    icon: const Icon(AIcons.info),
-                    label: Text(l10n.drawerAboutButton),
                   ),
-                  OutlinedButton.icon(
-                    // key is expected by test driver
-                    key: const Key('drawer-settings-button'),
-                    onPressed: () => goTo(SettingsPage.routeName, (_) => const SettingsPage()),
-                    style: drawerButtonStyle,
-                    icon: const Icon(AIcons.settings),
-                    label: Text(l10n.drawerSettingsButton),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        // key is expected by test driver
+                        key: const Key('drawer-about-button'),
+                        onPressed: () => goTo(AboutPage.routeName, (_) => const AboutPage()),
+                        style: drawerButtonStyle,
+                        icon: const Icon(AIcons.info),
+                        label: Text(l10n.drawerAboutButton),
+                      ),
+                      OutlinedButton.icon(
+                        // key is expected by test driver
+                        key: const Key('drawer-settings-button'),
+                        onPressed: () => goTo(SettingsPage.routeName, (_) => const SettingsPage()),
+                        style: drawerButtonStyle,
+                        icon: const Icon(AIcons.settings),
+                        label: Text(l10n.drawerSettingsButton),
+                      ),
+                    ],
                   ),
+                  FutureBuilder<List<Object>>(
+                    future: _profileSwitchFuture,
+                    builder: (context, snapshot) {
+                      final flags = snapshot.data;
+                      if (flags == null) return const SizedBox();
+
+                      final canRequestInteractAcrossProfiles = flags[0] as bool;
+                      final canSwitchProfile = flags[1] as bool;
+                      final profileSwitchingLabel = flags[2] as String;
+                      if ((!canRequestInteractAcrossProfiles && !canSwitchProfile) || profileSwitchingLabel.isEmpty) return const SizedBox();
+
+                      return OutlinedButton(
+                        onPressed: () async {
+                          if (canSwitchProfile) {
+                            await appProfileService.switchProfile();
+                          } else {
+                            _profileSwitchPermissionRequested = await appProfileService.requestInteractAcrossProfiles();
+                          }
+                        },
+                        child: Text(profileSwitchingLabel),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 8),
                 ],
               ),
-              FutureBuilder<List<Object>>(
-                future: _profileSwitchFuture,
-                builder: (context, snapshot) {
-                  final flags = snapshot.data;
-                  if (flags == null) return const SizedBox();
-
-                  final canRequestInteractAcrossProfiles = flags[0] as bool;
-                  final canSwitchProfile = flags[1] as bool;
-                  final profileSwitchingLabel = flags[2] as String;
-                  if ((!canRequestInteractAcrossProfiles && !canSwitchProfile) || profileSwitchingLabel.isEmpty) return const SizedBox();
-
-                  return OutlinedButton(
-                    onPressed: () async {
-                      if (canSwitchProfile) {
-                        await appProfileService.switchProfile();
-                      } else {
-                        _profileSwitchPermissionRequested = await appProfileService.requestInteractAcrossProfiles();
-                      }
-                    },
-                    child: Text(profileSwitchingLabel),
-                  );
-                },
-              ),
-              const SizedBox(height: 8),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

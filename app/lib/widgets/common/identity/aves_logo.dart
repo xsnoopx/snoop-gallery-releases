@@ -14,27 +14,15 @@ class const AvesLogo({
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    // Snoop Gallery: brand mark replaces the original Aves logo
-    Widget child = Container(
-      width: size / 1.4,
-      height: size / 1.4,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF8028F8), Color(0xFFC9A4FF)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(size / 6),
-      ),
-      child: Text(
-        'S',
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: size / 2.6,
-          fontWeight: FontWeight.w900,
-          height: 1,
-        ),
+    // Snoop Gallery: the real app icon replaces the original Aves logo
+    Widget child = ClipRRect(
+      borderRadius: BorderRadius.circular(size / 4.5),
+      child: Image.asset(
+        'assets/snoop_icon.png',
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
       ),
     );
     if (context.select<Settings, bool>((v) => v.themeColorMode == AvesThemeColorMode.monochrome)) {
@@ -50,14 +38,21 @@ class const AvesLogo({
 
     return Transform.flip(
       flipX: context.isRtl,
-      child: CircleAvatar(
-        backgroundColor: theme.dividerColor,
-        radius: size / 2,
-        child: CircleAvatar(
-          backgroundColor: Colors.white,
-          radius: size / 2 - AvesBorder.curvedBorderWidth(context),
-          child: child,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(size / 4.5),
+          border: Border.all(color: Colors.white.withValues(alpha: .22), width: AvesBorder.curvedBorderWidth(context)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .35),
+              blurRadius: size / 5,
+              offset: Offset(0, size / 24),
+            ),
+          ],
         ),
+        child: child,
       ),
     );
   }

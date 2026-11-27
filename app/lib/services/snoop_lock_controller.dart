@@ -85,6 +85,10 @@ class SnoopLockController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether the lock can be opened again: an app PIN is set, or the device has a credential.
+  /// Without either of them activating the lock would trap the user in the lock screen.
+  Future<bool> canProtect() async => hasCustomPin || await _service.hasDeviceCredential();
+
   Future<bool> activate() async {
     final ok = await _service.enter();
     _active = ok;

@@ -208,6 +208,25 @@ class MediaStoreSource extends CollectionSource {
     debugPrint('$runtimeType load ${stopwatch.elapsed} fetch new entries');
     final knownContentIds = knownDateByContentId.keys.toSet();
     final knownEntryByContentId = Map.fromEntries(knownLiveEntries.map((entry) => MapEntry(entry.contentId, entry)));
+    // Snoop Gallery: the Media Store stream is ordered from the newest to the oldest entry, so
+    // entries are saved and published in batches while it is still running. The gallery shows the
+    // recent photos right away and the older ones keep appearing while the user browses, instead
+    // of waiting for the whole library (thousands of files) to be indexed first.
+    const flushThreshold = 200;
+    final pending = <AvesEntry>[];
+    var flushChain = Future<void>.value();
+    void flushPending() {
+      if (pending.isEmpty) return;
+      final batch = Set<AvesEntry>.of(pending);
+      pending.clear();
+      flushChain = flushChain
+          .then((_) async {
+            await localMediaDb.insertEntries(batch);
+            addEntries(batch);
+          })
+          .catchError((Object error) => debugPrint('$runtimeType flush error=$error'));
+    }
+
     mediaStoreService
         .getEntries(knownDateByContentId, directory: directory)
         .listen(
@@ -219,13 +238,15 @@ class MediaStoreSource extends CollectionSource {
             entry.id = existingEntry?.id ?? localMediaDb.nextId;
 
             newEntries.add(entry);
+            pending.add(entry);
             setProgress(done: newEntries.length, total: 0);
+            if (pending.length >= flushThreshold) flushPending();
           },
           onDone: () async {
+            flushPending();
+            await flushChain;
             if (newEntries.isNotEmpty) {
-              // TODO TLAD [perf] perform DB ops with `newEntries` by chunks
-              debugPrint('$runtimeType load ${stopwatch.elapsed} save ${newEntries.length} new entries');
-              await localMediaDb.insertEntries(newEntries);
+              debugPrint('$runtimeType load ${stopwatch.elapsed} saved ${newEntries.length} new entries');
 
               // TODO TLAD find duplication cause
               final duplicates = await localMediaDb.searchLiveDuplicates(EntryOrigins.mediaStoreContent, newEntries);

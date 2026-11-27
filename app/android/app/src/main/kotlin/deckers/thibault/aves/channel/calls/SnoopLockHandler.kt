@@ -1,7 +1,6 @@
 package deckers.thibault.aves.channel.calls
 
 import android.app.Activity
-import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.content.Context
 import android.view.WindowManager
@@ -24,6 +23,7 @@ import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 class SnoopLockHandler(private val activity: Activity) : MethodCallHandler {
 
     private var pendingCredential: MethodChannel.Result? = null
+    private var locked = false
 
     init {
         current = this
@@ -48,25 +48,22 @@ class SnoopLockHandler(private val activity: Activity) : MethodCallHandler {
     }
 
     private fun enter(): Boolean {
+        // Snoop Gallery: no platform screen pinning here on purpose.
+        // startLockTask() makes Android show its "pin app" dialog and the "swipe up to unpin" hint,
+        // and only whitelisted (device owner) apps can pin silently. The lock is enforced by the
+        // app itself (full screen lock page) and screenshots are blocked with FLAG_SECURE.
         setSecure(true)
-        if (!status()) {
-            activity.runOnUiThread { activity.startLockTask() }
-        }
+        locked = true
         return true
     }
 
     private fun exit(): Boolean {
-        if (status()) {
-            activity.runOnUiThread { activity.stopLockTask() }
-        }
         setSecure(false)
+        locked = false
         return true
     }
 
-    private fun status(): Boolean {
-        val activityManager = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        return activityManager.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
-    }
+    private fun status(): Boolean = locked
 
     private fun setSecure(secure: Boolean) {
         if (secure) {
