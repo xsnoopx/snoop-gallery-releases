@@ -105,11 +105,15 @@ class SnoopLockController extends ChangeNotifier {
     return ok;
   }
 
-  /// Verifies the app specific PIN. On success the app leaves the locked mode.
-  Future<bool> tryUnlock(String pin) async {
-    if (!hasCustomPin) return unlockWithDeviceCredential();
+  /// Checks the app specific PIN without leaving the locked mode.
+  ///
+  /// The mode protects the app in the background: coming back from the launcher
+  /// asks for the PIN again, while the protection stays on.
+  Future<bool> unlockSession(String pin) async {
+    if (!hasCustomPin) return unlockSessionWithDeviceCredential();
     if (_hash(pin, _pinSalt!) == _pinHash) {
-      await deactivate();
+      _failedAttempts = 0;
+      notifyListeners();
       return true;
     }
     if (_failedAttempts < maxAttempts) {
@@ -119,13 +123,29 @@ class SnoopLockController extends ChangeNotifier {
     return false;
   }
 
-  /// Device credential fallback, allowed when no app PIN is set or the attempts are exhausted.
-  Future<bool> unlockWithDeviceCredential() async {
+  /// Device credential check without leaving the locked mode.
+  /// Allowed when no app PIN is set or the attempts are exhausted.
+  Future<bool> unlockSessionWithDeviceCredential() async {
     if (!canUseDeviceCredential) return false;
     final ok = await _service.verifyDeviceCredential();
     if (ok) {
-      await deactivate();
+      _failedAttempts = 0;
+      notifyListeners();
     }
+    return ok;
+  }
+
+  /// Verifies the app specific PIN. On success the app leaves the locked mode.
+  Future<bool> tryUnlock(String pin) async {
+    final ok = await unlockSession(pin);
+    if (ok) await deactivate();
+    return ok;
+  }
+
+  /// Device credential fallback that also leaves the locked mode.
+  Future<bool> unlockWithDeviceCredential() async {
+    final ok = await unlockSessionWithDeviceCredential();
+    if (ok) await deactivate();
     return ok;
   }
 

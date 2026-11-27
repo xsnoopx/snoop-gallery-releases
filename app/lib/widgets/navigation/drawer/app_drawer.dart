@@ -203,7 +203,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
             child: Center(
               child: Image.asset(
                 'assets/snoop_logo.png',
-                height: 140,
+                height: 158,
                 filterQuality: FilterQuality.high,
               ),
             ),

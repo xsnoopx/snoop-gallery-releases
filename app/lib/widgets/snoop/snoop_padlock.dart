@@ -48,8 +48,20 @@ class _SnoopPadlockButtonState extends State<SnoopPadlockButton> {
       return;
     }
     if (!mounted) return;
-    // Snoop Gallery: the lock is enforced in app (no system screen pinning dialog/hint).
-    // The lock screen is the only surface until the user taps the padlock again.
+    // Snoop Gallery: the protection is enforced in app (no system screen pinning dialog/hint).
+    // The gallery stays fully usable: captures are blocked and the app asks for the PIN again
+    // whenever it comes back from the background. The action locks right away on demand.
+    messenger?.showSnackBar(
+      SnackBar(
+        content: const Text('Modo Privativo ativo · capturas bloqueadas'),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(label: 'Travar agora', onPressed: _lockNow),
+      ),
+    );
+  }
+
+  void _lockNow() {
+    if (!snoopLock.isActive) return;
     Navigator.of(context, rootNavigator: true).push(SnoopLockPage.route());
   }
 
@@ -90,18 +102,24 @@ class _SnoopPadlockButtonState extends State<SnoopPadlockButton> {
   }
 }
 
-Future<bool> showSnoopUnlockSheet(BuildContext context) async {
+/// Asks for the PIN (or the device credential).
+///
+/// With [leaveMode] the protection is turned off on success; without it the app
+/// is only unlocked for this session and the protection stays on.
+Future<bool> showSnoopUnlockSheet(BuildContext context, {bool leaveMode = true}) async {
   final result = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (context) => const SnoopUnlockSheet(),
+    builder: (context) => SnoopUnlockSheet(leaveMode: leaveMode),
   );
   return result ?? false;
 }
 
 class SnoopUnlockSheet extends StatefulWidget {
-  const SnoopUnlockSheet({super.key});
+  const SnoopUnlockSheet({super.key, this.leaveMode = true});
+
+  final bool leaveMode;
 
   @override
   State<SnoopUnlockSheet> createState() => _SnoopUnlockSheetState();
@@ -137,7 +155,7 @@ class _SnoopUnlockSheetState extends State<SnoopUnlockSheet> {
       _busy = true;
       _error = null;
     });
-    final ok = await snoopLock.tryUnlock(_pin);
+    final ok = widget.leaveMode ? await snoopLock.tryUnlock(_pin) : await snoopLock.unlockSession(_pin);
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop(true);
@@ -156,7 +174,7 @@ class _SnoopUnlockSheetState extends State<SnoopUnlockSheet> {
       _busy = true;
       _error = null;
     });
-    final ok = await snoopLock.unlockWithDeviceCredential();
+    final ok = widget.leaveMode ? await snoopLock.unlockWithDeviceCredential() : await snoopLock.unlockSessionWithDeviceCredential();
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop(true);
@@ -343,8 +361,18 @@ class SnoopLockPage extends StatefulWidget {
 }
 
 class _SnoopLockPageState extends State<SnoopLockPage> {
+  @override
+  void initState() {
+    super.initState();
+    // the lock screen owns the whole screen: hide any snack bar left behind
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    });
+  }
+
   Future<void> _unlock() async {
-    final unlocked = await showSnoopUnlockSheet(context);
+    // keeps the protection on: only this session is unlocked
+    final unlocked = await showSnoopUnlockSheet(context, leaveMode: false);
     if (unlocked && mounted) {
       // imperative pop on purpose: `maybePop` would be blocked by the `PopScope` below
       Navigator.of(context).pop();

@@ -46,6 +46,7 @@ import 'package:aves/widgets/navigation/tv_rail.dart';
 import 'package:aves/widgets/settings/app_export/items.dart';
 import 'package:aves/widgets/settings/language/locales.dart';
 import 'package:aves/widgets/settings/settings_action_delegate.dart';
+import 'package:aves/widgets/snoop/snoop_lock_guard.dart';
 import 'package:aves/widgets/snoop/snoop_update_dialog.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:aves_utils/aves_utils.dart';
@@ -304,41 +305,44 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
                                 // so we handle it through the app settings and more fine-grained behaviour
                                 disableAnimations: false,
                               ),
-                              child: MaterialApp(
+                              child: SnoopLockGuard(
                                 navigatorKey: navigatorKey,
-                                home: home,
-                                onUnknownRoute: (settings) {
-                                  final routeName = settings.name ?? 'none';
-                                  debugPrint('Could not find a generator for route name=$routeName');
-                                  // Flutter automatically pushes a new route when receiving a new Android intent with a provided URI,
-                                  // but this is redundant with Aves handling. If that redundant route is not handled here,
-                                  // Flutter throws an error, so we provide a dummy result.
-                                  return DirectMaterialPageRoute(
-                                    settings: settings,
-                                    builder: (context) => Text(routeName),
-                                  );
-                                },
-                                navigatorObservers: _navigatorObservers,
-                                builder: (context, child) => AvesAppContentDecorator(
-                                  initialized: initialized,
-                                  source: _mediaStoreSource,
-                                  child: child,
+                                child: MaterialApp(
+                                  navigatorKey: navigatorKey,
+                                  home: home,
+                                  onUnknownRoute: (settings) {
+                                    final routeName = settings.name ?? 'none';
+                                    debugPrint('Could not find a generator for route name=$routeName');
+                                    // Flutter automatically pushes a new route when receiving a new Android intent with a provided URI,
+                                    // but this is redundant with Aves handling. If that redundant route is not handled here,
+                                    // Flutter throws an error, so we provide a dummy result.
+                                    return DirectMaterialPageRoute(
+                                      settings: settings,
+                                      builder: (context) => Text(routeName),
+                                    );
+                                  },
+                                  navigatorObservers: _navigatorObservers,
+                                  builder: (context, child) => AvesAppContentDecorator(
+                                    initialized: initialized,
+                                    source: _mediaStoreSource,
+                                    child: child,
+                                  ),
+                                  onGenerateTitle: (context) => context.l10n.appName,
+                                  theme: lightTheme,
+                                  darkTheme: darkTheme,
+                                  themeMode: themeBrightness.appThemeMode,
+                                  locale: settingsLocale,
+                                  localizationsDelegates: const [
+                                    // order matters for resolution of sublocales (e.g. `en_Shaw` before `en`)
+                                    ...LocalizationsEnShaw.delegates,
+                                    ...LocalizationsKmr.delegates,
+                                    ...LocalizationsNn.delegates,
+                                    ...AppLocalizations.localizationsDelegates,
+                                    ...GlobalMaterialLocalizations.delegates,
+                                  ],
+                                  supportedLocales: AvesApp.supportedLocales,
+                                  scrollBehavior: AvesScrollBehavior(),
                                 ),
-                                onGenerateTitle: (context) => context.l10n.appName,
-                                theme: lightTheme,
-                                darkTheme: darkTheme,
-                                themeMode: themeBrightness.appThemeMode,
-                                locale: settingsLocale,
-                                localizationsDelegates: const [
-                                  // order matters for resolution of sublocales (e.g. `en_Shaw` before `en`)
-                                  ...LocalizationsEnShaw.delegates,
-                                  ...LocalizationsKmr.delegates,
-                                  ...LocalizationsNn.delegates,
-                                  ...AppLocalizations.localizationsDelegates,
-                                  ...GlobalMaterialLocalizations.delegates,
-                                ],
-                                supportedLocales: AvesApp.supportedLocales,
-                                scrollBehavior: AvesScrollBehavior(),
                               ),
                             );
                           },

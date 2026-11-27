@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:aves/app_mode.dart';
 import 'package:aves/locale/intl.dart';
@@ -54,6 +55,8 @@ import 'package:aves/widgets/dialogs/pick_dialogs/location_pick_page.dart';
 import 'package:aves/widgets/filter_grids/albums_page.dart';
 import 'package:aves/widgets/map/map_page.dart';
 import 'package:aves/widgets/search/collection_search_page_route.dart';
+import 'package:aves/widgets/snoop/snoop_collage_page.dart';
+import 'package:aves/widgets/snoop/snoop_image_editor.dart';
 import 'package:aves/widgets/stats/stats_page.dart';
 import 'package:aves/widgets/viewer/slideshow_page.dart';
 import 'package:aves_map/aves_map.dart';
@@ -132,6 +135,8 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
       case .editRating:
       case .editTags:
       case .removeMetadata:
+      case .resizeImage:
+      case .makeCollage:
         return isMain && isSelecting && !isTrash && canWrite;
       case .restore:
         return isMain && isSelecting && isTrash && canWrite;
@@ -197,6 +202,8 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
       case .editRating:
       case .editTags:
       case .removeMetadata:
+      case .resizeImage:
+      case .makeCollage:
         return hasSelection;
       // fab
       case .pickCollectionFilters:
@@ -279,12 +286,110 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
         _editTags(context);
       case .removeMetadata:
         _removeMetadata(context);
+      case .resizeImage:
+        _resizeImages(context);
+      case .makeCollage:
+        _makeCollage(context);
       // fab
       case .pickCollectionFilters:
         _pickCollectionFilters(context);
       case .pickMultipleMedia:
         _pickMultipleMedia(context);
     }
+  }
+
+
+  Future<void> _resizeImages(BuildContext context) async {
+    final entries = _getTargetItems(context).where((entry) => entry.isImage).toSet();
+    if (entries.isEmpty) {
+      showFeedback(context, FeedbackType.warn, 'Selecione pelo menos uma foto');
+      return;
+    }
+    if (!await checkStoragePermissionForAlbums(context, entries.map((entry) => entry.directory).nonNulls.toSet(), entries: entries)) return;
+
+    final first = entries.first;
+    final result = await showAvesDialog<(double, int)>(
+      context: context,
+      builder: (context) => SnoopResizeDialog(width: first.width, height: first.height),
+      routeSettings: const RouteSettings(name: SnoopResizeDialog.routeName),
+    );
+    if (result == null || !context.mounted) return;
+    final (scale, quality) = result;
+
+    await _runSnoopJob(
+      context,
+      title: 'Redimensionando…',
+      successMessage: 'Cópia criada',
+      job: () async {
+        var successCount = 0;
+        for (final entry in entries) {
+          final bytes = await resizeSnoopImage(entry, scale: scale, quality: quality);
+          if (bytes == null) continue;
+          final width = math.max(1, (entry.width * scale).round());
+          final height = math.max(1, (entry.height * scale).round());
+          final basename = '${entry.bestTitle ?? 'foto'}_${width}x$height';
+          if (await saveSnoopImage(entry, basename: basename, bytes: bytes)) successCount++;
+        }
+        return successCount > 0;
+      },
+    );
+  }
+
+  Future<void> _makeCollage(BuildContext context) async {
+    final entries = _getTargetItems(context).where((entry) => entry.isImage).toList();
+    if (entries.length < 2) {
+      showFeedback(context, FeedbackType.warn, 'Selecione pelo menos 2 fotos');
+      return;
+    }
+    if (!await checkStoragePermissionForAlbums(context, entries.map((entry) => entry.directory).nonNulls.toSet(), entries: entries.toSet())) return;
+
+    final available = context.read<CollectionLens>().sortedEntries.where((entry) => entry.isImage).toList();
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: SnoopCollagePage.routeName),
+        builder: (context) => SnoopCollagePage(entries: entries, available: available),
+      ),
+    );
+    if (saved == true && context.mounted) {
+      showFeedback(context, FeedbackType.info, 'Colagem criada');
+    }
+  }
+  /// Runs [job] behind a blocking progress dialog (image decoding happens in a background isolate).
+  Future<void> _runSnoopJob(
+    BuildContext context, {
+    required String title,
+    required String successMessage,
+    required Future<bool> Function() job,
+  }) async {
+    unawaited(
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              children: [
+                const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+                const SizedBox(width: 20),
+                Expanded(child: Text(title)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    // let the dialog show before the heavy work starts
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+
+    var ok = false;
+    try {
+      ok = await job();
+    } finally {
+      if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    }
+    if (!context.mounted) return;
+    showFeedback(context, ok ? FeedbackType.info : FeedbackType.warn, ok ? successMessage : 'Não foi possível criar o arquivo');
   }
 
   Set<AvesEntry> _getTargetItems(BuildContext context) {
