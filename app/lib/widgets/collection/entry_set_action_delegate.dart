@@ -56,6 +56,7 @@ import 'package:aves/widgets/filter_grids/albums_page.dart';
 import 'package:aves/widgets/map/map_page.dart';
 import 'package:aves/widgets/search/collection_search_page_route.dart';
 import 'package:aves/widgets/snoop/snoop_collage_page.dart';
+import 'package:aves/widgets/snoop/snoop_video_editor.dart';
 import 'package:aves/widgets/snoop/snoop_image_editor.dart';
 import 'package:aves/widgets/stats/stats_page.dart';
 import 'package:aves/widgets/viewer/slideshow_page.dart';
@@ -137,6 +138,7 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
       case .removeMetadata:
       case .resizeImage:
       case .makeCollage:
+      case .editVideo:
         return isMain && isSelecting && !isTrash && canWrite;
       case .restore:
         return isMain && isSelecting && isTrash && canWrite;
@@ -204,6 +206,7 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
       case .removeMetadata:
       case .resizeImage:
       case .makeCollage:
+      case .editVideo:
         return hasSelection;
       // fab
       case .pickCollectionFilters:
@@ -290,6 +293,8 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
         _resizeImages(context);
       case .makeCollage:
         _makeCollage(context);
+      case .editVideo:
+        _editVideo(context);
       // fab
       case .pickCollectionFilters:
         _pickCollectionFilters(context);
@@ -354,6 +359,25 @@ class EntrySetActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAware
       showFeedback(context, FeedbackType.info, 'Colagem criada');
     }
   }
+  Future<void> _editVideo(BuildContext context) async {
+    final entries = _getTargetItems(context).toList();
+    if (entries.length != 1 || !entries.first.isVideo) {
+      showFeedback(context, FeedbackType.warn, 'Selecione apenas 1 vídeo');
+      return;
+    }
+    if (!await checkStoragePermissionForAlbums(context, entries.map((entry) => entry.directory).nonNulls.toSet(), entries: entries.toSet())) return;
+
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: SnoopVideoEditorPage.routeName),
+        builder: (context) => SnoopVideoEditorPage(entry: entries.first),
+      ),
+    );
+    if (saved == true && context.mounted) {
+      showFeedback(context, FeedbackType.info, 'Vídeo salvo em Movies/Snoop Gallery');
+    }
+  }
+
   /// Runs [job] behind a blocking progress dialog (image decoding happens in a background isolate).
   Future<void> _runSnoopJob(
     BuildContext context, {

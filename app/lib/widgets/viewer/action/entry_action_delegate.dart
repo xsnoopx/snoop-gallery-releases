@@ -31,6 +31,7 @@ import 'package:aves/widgets/dialogs/aves_dialog.dart';
 import 'package:aves/widgets/dialogs/convert_entry_dialog.dart';
 import 'package:aves/widgets/dialogs/entry_editors/rename_entry_dialog.dart';
 import 'package:aves/widgets/settings/settings_page.dart';
+import 'package:aves/widgets/snoop/snoop_video_editor.dart';
 import 'package:aves/widgets/viewer/action/entry_info_action_delegate.dart';
 import 'package:aves/widgets/viewer/action/printer.dart';
 import 'package:aves/widgets/viewer/action/single_entry_editor.dart';
@@ -253,6 +254,10 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
           ).dispatch(context);
         }
       case .edit:
+        if (targetEntry.isPureVideo) {
+          _editVideo(context, targetEntry);
+          return;
+        }
         appService.edit(targetEntry.uri, targetEntry.mimeType).then((fields) async {
           final error = fields['error'] as String?;
           if (error == null) {
@@ -297,6 +302,18 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
         _goToSettings(context);
       case .debug:
         _goToDebug(context, targetEntry);
+    }
+  }
+
+  Future<void> _editVideo(BuildContext context, AvesEntry entry) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: SnoopVideoEditorPage.routeName),
+        builder: (context) => SnoopVideoEditorPage(entry: entry),
+      ),
+    );
+    if (saved == true && context.mounted) {
+      showFeedback(context, FeedbackType.info, 'Vídeo salvo em Movies/Snoop Gallery');
     }
   }
 

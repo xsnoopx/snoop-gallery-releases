@@ -233,6 +233,8 @@ dependencies {
     implementation(libs.androidx.performance)
     implementation(libs.androidx.lifecycle)
     implementation(libs.androidx.media)
+    implementation(libs.androidx.media3.transformer)
+    implementation(libs.androidx.media3.effect)
     // Jetpack `security-crypto` library is deprecated:
     // https://developer.android.com/privacy-and-security/cryptography#security-crypto-jetpack-deprecated
     implementation(libs.androidx.security.crypto)

@@ -827,6 +827,7 @@ class _CollectionAppBarState extends State<CollectionAppBar> with RouteAware, Si
       case .removeMetadata:
       case .resizeImage:
       case .makeCollage:
+      case .editVideo:
       // fab
       case .pickCollectionFilters:
       case .pickMultipleMedia:
