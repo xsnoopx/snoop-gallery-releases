@@ -28,14 +28,21 @@ Uint8List? _resizeTask((Uint8List, double, int) args) {
   return Uint8List.fromList(img.encodeJpg(image, quality: quality));
 }
 
-/// Saves [bytes] as a new JPEG next to [reference], so that it lands in the same album.
-Future<bool> saveSnoopImage(AvesEntry reference, {required String basename, required Uint8List bytes}) async {
+/// Saves [bytes] next to [reference], so that it lands in the same album.
+///
+/// Defaults to JPEG; pass a [mimeType] to write PNG (used for transparent
+/// collages, where the EXIF block would be meaningless anyway).
+Future<bool> saveSnoopImage(AvesEntry reference, {required String basename, required Uint8List bytes, String? mimeType}) async {
+  final isPng = mimeType != null && mimeType.contains('png');
   final fields = await mediaEditService.captureFrame(
     reference,
     desiredName: basename,
-    exif: <String, Object>{
-      'dateTimeMillis': DateTime.now().millisecondsSinceEpoch,
-    },
+    mimeType: mimeType,
+    exif: isPng
+        ? const <String, Object>{}
+        : <String, Object>{
+            'dateTimeMillis': DateTime.now().millisecondsSinceEpoch,
+          },
     bytes: bytes,
     destinationAlbum: _snoopDestinationAlbum(reference),
     nameConflictStrategy: NameConflictStrategy.rename,

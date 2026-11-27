@@ -928,8 +928,9 @@ abstract class ImageProvider {
         targetDir: String,
         nameConflictStrategy: NameConflictStrategy,
         callback: ImageOpCallback,
+        mimeType: String = MimeTypes.JPEG,
     ) {
-        val captureMimeType = MimeTypes.JPEG
+        val captureMimeType = mimeType
 
         // there is no benefit providing input extension
         // for known output MIME type

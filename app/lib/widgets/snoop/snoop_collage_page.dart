@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:aves/model/entry/entry.dart';
 import 'package:aves/model/entry/extensions/images.dart';
 import 'package:aves/widgets/snoop/snoop_collage_engine.dart';
+import 'package:aves/widgets/snoop/snoop_collage_overlay.dart';
 import 'package:aves/widgets/snoop/snoop_image_editor.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:material_ui/material_ui.dart';
@@ -72,8 +73,22 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
   var _text = '';
   var _textSize = 1;
   var _textAlign = 2;
+  var _frame = SnoopFrame.none;
+  var _stickers = <SnoopSticker>[];
+  var _texts = <SnoopTextBlock>[];
+  var _transparent = false;
   var _loading = true;
   var _saving = false;
+
+  SnoopCollageOverlay get _overlay => SnoopCollageOverlay(
+        frame: _frame,
+        stickers: _stickers,
+        texts: _texts,
+        caption: _text,
+        captionSize: _textSize,
+        captionAlign: _textAlign,
+        margin: _border,
+      );
 
   @override
   void initState() {
@@ -140,21 +155,25 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
       shape: _shape,
       transforms: transforms,
       filter: _filter,
-      text: _text,
-      textSize: _textSize,
-      textAlign: _textAlign,
+      transparent: _transparent,
       mixOpacity: _mixMode ? _mixOpacity : 100,
     );
     var ok = false;
     Object? failure;
     try {
-      final result = sources.isEmpty ? null : await compute(renderCollage, job);
-      if (result != null) {
-        ok = await saveSnoopImage(
-          _entries.first,
-          basename: 'snoop_colagem_${DateTime.now().millisecondsSinceEpoch}',
-          bytes: result,
-        );
+      final pixels = sources.isEmpty ? null : await compute(renderCollage, job);
+      if (pixels != null) {
+        // Frame, stickers and texts are painted by Skia on top of the photos,
+        // so the overlay stays sharp and can be exported as transparent PNG.
+        final bytes = await renderSnoopCollageExport(pixels, _overlay, transparent: _transparent);
+        if (bytes != null) {
+          ok = await saveSnoopImage(
+            _entries.first,
+            basename: _collageBasename(),
+            bytes: bytes,
+            mimeType: _transparent ? 'image/png' : null,
+          );
+        }
       }
     } catch (error) {
       failure = error;
@@ -213,17 +232,32 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
           child: SizedBox(
             width: width,
             height: height,
-            child: ColoredBox(
-              color: Color(0xFF000000 | _background),
-              child: _filtered(
-                Stack(
-                  fit: StackFit.expand,
-                  clipBehavior: Clip.hardEdge,
-                  children: [
-                    for (var i = 0; i < _layout.cellCount; i++) _buildCell(i, size),
-                    if (_text.trim().isNotEmpty) _buildCaption(),
-                  ],
-                ),
+            child: ClipRect(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (_transparent)
+                    const CustomPaint(painter: _CheckerPainter())
+                  else
+                    ColoredBox(color: Color(0xFF000000 | _background)),
+                  _filtered(
+                    Stack(
+                      fit: StackFit.expand,
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        for (var i = 0; i < _layout.cellCount; i++) _buildCell(i, size),
+                      ],
+                    ),
+                  ),
+                  SnoopCollageOverlayView(
+                    overlay: _overlay,
+                    onChanged: (overlay) => setState(() {
+                      _stickers = overlay.stickers;
+                      _texts = overlay.texts;
+                    }),
+                    onTapTarget: _editOverlayTarget,
+                  ),
+                ],
               ),
             ),
           ),
@@ -289,33 +323,263 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
     }
   }
 
-  Widget _buildCaption() {
-    final alignment = switch (_textAlign) {
-      0 => Alignment.topLeft,
-      1 => Alignment.bottomLeft,
-      2 => Alignment.bottomCenter,
-      _ => Alignment.bottomRight,
-    };
-    final fontSize = switch (_textSize) {
-      0 => 12.0,
-      1 => 18.0,
-      _ => 28.0,
-    };
-    return Align(
-      alignment: alignment,
-      child: Padding(
-        padding: EdgeInsets.all(math.max(6, _border)),
-        child: Text(
-          _text,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: fontSize,
-            fontWeight: FontWeight.w600,
-            shadows: const [Shadow(blurRadius: 4, color: Colors.black54)],
+  Future<void> _editOverlayTarget(SnoopOverlayTarget target) async {
+    if (target.isText) {
+      if (target.index < 0 || target.index >= _texts.length) return;
+      final edited = await _textSheet(title: 'Editar frase', initial: _texts[target.index], allowRemove: true);
+      if (edited == 'remove') {
+        setState(() => _texts = [..._texts]..removeAt(target.index));
+        return;
+      }
+      if (edited is! SnoopTextBlock) return;
+      setState(() {
+        final texts = List<SnoopTextBlock>.from(_texts);
+        texts[target.index] = edited;
+        _texts = texts;
+      });
+    } else {
+      if (target.index < 0 || target.index >= _stickers.length) return;
+      await _stickerSheet(target.index);
+    }
+  }
+
+  Future<void> _pickSticker() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF14141B),
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(child: Text('Figurinhas', style: TextStyle(color: Colors.white, fontSize: 16))),
+                    TextButton(onPressed: () => Navigator.of(sheetContext).pop(), child: const Text('Fechar')),
+                  ],
+                ),
+                const Text(
+                  'Toque para adicionar, arraste na prévia para posicionar e segure para ajustar o tamanho.',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 190,
+                  child: GridView.builder(
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 6, mainAxisSpacing: 4, crossAxisSpacing: 4),
+                    itemCount: snoopStickerGlyphs.length,
+                    itemBuilder: (context, index) => InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () {
+                        setState(() => _stickers = [..._stickers, SnoopSticker(glyph: index)]);
+                        setSheetState(() {});
+                      },
+                      child: Center(child: Text(snoopStickerGlyphs[index], style: const TextStyle(fontSize: 26))),
+                    ),
+                  ),
+                ),
+                if (_stickers.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  const Text('Na colagem', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (var i = 0; i < _stickers.length; i++)
+                        InputChip(
+                          label: Text(snoopStickerGlyphs[_stickers[i].glyph], style: const TextStyle(fontSize: 16)),
+                          onPressed: () async {
+                            await _stickerSheet(i);
+                            if (mounted) setSheetState(() {});
+                          },
+                          onDeleted: () {
+                            setState(() => _stickers = [..._stickers]..removeAt(i));
+                            setSheetState(() {});
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _stickerSheet(int index) async {
+    var size = _stickers[index].size;
+    var rotation = _stickers[index].rotation;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF14141B),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(snoopStickerGlyphs[_stickers[index].glyph], style: const TextStyle(fontSize: 22)),
+                    const SizedBox(width: 8),
+                    const Expanded(child: Text('Ajustar figurinha', style: TextStyle(color: Colors.white, fontSize: 16))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text('Tamanho', style: Theme.of(sheetContext).textTheme.labelMedium),
+                Slider(
+                  value: size,
+                  min: .06,
+                  max: .45,
+                  onChanged: (value) => setSheetState(() => size = value),
+                ),
+                Text('Rotação', style: Theme.of(sheetContext).textTheme.labelMedium),
+                Slider(
+                  value: rotation,
+                  min: -math.pi,
+                  max: math.pi,
+                  onChanged: (value) => setSheetState(() => rotation = value),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => Navigator.of(sheetContext).pop('remove'),
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Remover'),
+                    ),
+                    FilledButton(
+                      onPressed: () {
+                        setState(() {
+                          final stickers = List<SnoopSticker>.from(_stickers);
+                          stickers[index] = stickers[index].copyWith(size: size, rotation: rotation);
+                          _stickers = stickers;
+                        });
+                        Navigator.of(sheetContext).pop();
+                      },
+                      child: const Text('Concluir'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (action == 'remove' && mounted) {
+      setState(() => _stickers = [..._stickers]..removeAt(index));
+    }
+  }
+
+  Future<void> _addTextBlock() async {
+    final block = await _textSheet(title: 'Adicionar frase', initial: const SnoopTextBlock(text: 'Sua frase'));
+    if (block is! SnoopTextBlock || block.text.trim().isEmpty || !mounted) return;
+    setState(() => _texts = [..._texts, block]);
+  }
+
+  /// Returns the edited block, the string 'remove', or null when dismissed.
+  Future<Object?> _textSheet({required String title, required SnoopTextBlock initial, bool allowRemove = false}) async {
+    final controller = TextEditingController(text: initial.text);
+    var size = initial.size;
+    var color = initial.color;
+    var rotation = initial.rotation;
+    final result = await showModalBottomSheet<Object>(
+      context: context,
+      backgroundColor: const Color(0xFF14141B),
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + MediaQuery.of(sheetContext).viewInsets.bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(color: Colors.white, fontSize: 16)),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: controller,
+                  style: const TextStyle(color: Colors.white),
+                  maxLength: 80,
+                  decoration: const InputDecoration(hintText: 'Escreva algo'),
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final option in _textColors)
+                      GestureDetector(
+                        onTap: () => setSheetState(() => color = option.$2),
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: Color(option.$2),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: color == option.$2 ? const Color(0xFF8B5CF6) : Colors.white24, width: color == option.$2 ? 3 : 1),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text('Tamanho', style: Theme.of(sheetContext).textTheme.labelMedium),
+                Slider(
+                  value: size,
+                  min: .03,
+                  max: .20,
+                  onChanged: (value) => setSheetState(() => size = value),
+                ),
+                Text('Rotação', style: Theme.of(sheetContext).textTheme.labelMedium),
+                Slider(
+                  value: rotation,
+                  min: -math.pi / 6,
+                  max: math.pi / 6,
+                  onChanged: (value) => setSheetState(() => rotation = value),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    if (allowRemove)
+                      TextButton.icon(
+                        onPressed: () => Navigator.of(sheetContext).pop('remove'),
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('Remover'),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    FilledButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(
+                        initial.copyWith(
+                          text: controller.text.trim(),
+                          size: size,
+                          color: color,
+                          rotation: rotation,
+                        ),
+                      ),
+                      child: Text(allowRemove ? 'Aplicar' : 'Adicionar'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return result;
   }
 
   Widget _buildLayoutStrip() {
@@ -373,13 +637,17 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
           children: [
+            _tool(Icons.dashboard_customize_outlined, 'Modelo', _pickTemplate),
             _tool(Icons.grid_view, 'Layout', _pickLayout),
+            _tool(Icons.filter_frames, 'Moldura', _pickFrame),
+            _tool(Icons.emoji_emotions_outlined, 'Figurinha', _pickSticker),
+            _tool(Icons.title, 'Frase', _addTextBlock),
             _tool(Icons.border_style, 'Borda', _pickBorder),
             _tool(Icons.aspect_ratio, 'Proporção', _pickAspect),
             _tool(Icons.format_color_fill, 'Fundo', _pickBackground),
             _tool(Icons.rounded_corner, 'Forma', _pickShape),
             _tool(Icons.auto_awesome, 'Filtro', _pickFilter),
-            _tool(Icons.text_fields, 'Texto', _pickText),
+            _tool(Icons.text_fields, 'Legenda', _pickText),
             _tool(Icons.blur_on, 'Misturar', _pickMix),
             _tool(Icons.add_photo_alternate_outlined, 'Adicionar', _addPhotos),
           ],
@@ -673,24 +941,152 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final (label, color) in _backgrounds)
-                ChoiceChip(
-                  label: Text(label),
-                  selected: _background == color,
-                  onSelected: (_) {
-                    setState(() => _background = color);
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final (label, color) in _backgrounds)
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: !_transparent && _background == color,
+                      onSelected: (_) {
+                        setState(() {
+                          _background = color;
+                          _transparent = false;
+                        });
+                        Navigator.of(sheetContext).pop();
+                      },
+                    ),
+                  ChoiceChip(
+                    avatar: const Icon(Icons.grid_on, size: 16),
+                    label: const Text('Transparente'),
+                    selected: _transparent,
+                    onSelected: (_) {
+                      setState(() => _transparent = !_transparent);
+                      Navigator.of(sheetContext).pop();
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'O fundo transparente é salvo em PNG, ótimo para usar a colagem em cima de outras imagens.',
+                style: TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickFrame() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF14141B),
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  child: Text('Moldura', style: TextStyle(color: Colors.white, fontSize: 16)),
+                ),
+                const SizedBox(height: 8),
+                for (var i = 0; i < snoopFrameNames.length; i++)
+                  ListTile(
+                    onTap: () {
+                      setState(() => _frame = SnoopFrame.values[i]);
+                      Navigator.of(sheetContext).pop();
+                    },
+                    leading: Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      padding: const EdgeInsets.all(2),
+                      child: CustomPaint(painter: _FrameThumbPainter(SnoopFrame.values[i])),
+                    ),
+                    title: Text(snoopFrameNames[i], style: const TextStyle(color: Colors.white)),
+                    subtitle: Text(snoopFrameHints[i], style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                    trailing: _frame == SnoopFrame.values[i] ? const Icon(Icons.check_circle, color: Color(0xFF8B5CF6)) : null,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickTemplate() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF14141B),
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6),
+                child: Text('Modelos', style: TextStyle(color: Colors.white, fontSize: 16)),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(6, 2, 6, 8),
+                child: Text('Um toque ajusta fundo, moldura, filtro e proporção.', style: TextStyle(color: Colors.white54, fontSize: 12)),
+              ),
+              for (final template in _templates)
+                ListTile(
+                  onTap: () {
+                    setState(() => _applyTemplate(template));
                     Navigator.of(sheetContext).pop();
                   },
+                  leading: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: Color(0xFF000000 | template.background),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    padding: const EdgeInsets.all(3),
+                    child: CustomPaint(painter: _FrameThumbPainter(template.frame)),
+                  ),
+                  title: Text(template.name, style: const TextStyle(color: Colors.white)),
+                  subtitle: Text(template.hint, style: const TextStyle(color: Colors.white54, fontSize: 12)),
                 ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  void _applyTemplate(_Template template) {
+    _aspect = template.aspect;
+    _border = template.border;
+    _background = template.background;
+    _frame = template.frame;
+    _filter = template.filter;
+    _transparent = false;
+    _syncLayouts();
   }
 
   Future<void> _pickShape() async {
@@ -1125,4 +1521,82 @@ class _LayoutPainter extends CustomPainter {
   @override
   bool shouldRepaint(_LayoutPainter oldDelegate) =>
       oldDelegate.selected != selected || oldDelegate.layout != layout;
+}
+
+const _textColors = <(String, int)>[
+  ('Branco', 0xFFFFFFFF),
+  ('Preto', 0xFF111111),
+  ('Roxo', 0xFF8B5CF6),
+  ('Rosa', 0xFFF472B6),
+  ('Amarelo', 0xFFFDE047),
+  ('Vermelho', 0xFFEF4444),
+  ('Ciano', 0xFF22D3EE),
+];
+
+class _Template {
+  const _Template(this.name, this.hint, this.aspect, this.border, this.background, this.frame, this.filter);
+
+  final String name;
+  final String hint;
+  final double aspect;
+  final double border;
+  final int background;
+  final SnoopFrame frame;
+  final int filter;
+}
+
+const _templates = <_Template>[
+  _Template('Polaroid', 'Clássico instantâneo, com faixa branca embaixo.', 1, 18, 0xFFFFFF, SnoopFrame.polaroid, 3),
+  _Template('Retrô', 'Cores lavadas, cantos dobrados e papel bege.', .8, 22, 0xEFE6DA, SnoopFrame.folded, 6),
+  _Template('Neon', 'Fundo roxo, cores fortes e composição justa.', 1, 8, 0x2A1B3D, SnoopFrame.none, 3),
+  _Template('Viagem', 'Areia quente, fita adesiva e formato vertical.', 9 / 16, 16, 0xD9C7B2, SnoopFrame.tape, 7),
+  _Template('Aniversário', 'Rosa, fita e clima de festa.', 4 / 5, 14, 0xF6D7DD, SnoopFrame.tape, 3),
+  _Template('Minimalista', 'Preto, borda larga e sem filtro.', 1, 34, 0x000000, SnoopFrame.none, 0),
+];
+
+/// Checkerboard shown behind the collage when the background is transparent.
+class _CheckerPainter extends CustomPainter {
+  const _CheckerPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const unit = 14.0;
+    final light = Paint()..color = const Color(0xFF2C2C34);
+    final dark = Paint()..color = const Color(0xFF1B1B21);
+    canvas.drawRect(Offset.zero & size, dark);
+    for (var y = 0; y * unit < size.height; y++) {
+      for (var x = 0; x * unit < size.width; x++) {
+        if ((x + y).isEven) continue;
+        canvas.drawRect(Rect.fromLTWH(x * unit, y * unit, unit, unit), light);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CheckerPainter oldDelegate) => false;
+}
+
+class _FrameThumbPainter extends CustomPainter {
+  const _FrameThumbPainter(this.frame);
+
+  final SnoopFrame frame;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF3A3A44));
+    paintSnoopOverlay(canvas, size, SnoopCollageOverlay(frame: frame));
+  }
+
+  @override
+  bool shouldRepaint(covariant _FrameThumbPainter oldDelegate) => oldDelegate.frame != frame;
+}
+
+/// Human readable file name for an exported collage,
+/// e.g. `Snoop_Colagem_2026-11-27_173245`.
+String _collageBasename([DateTime? now]) {
+  final stamp = now ?? DateTime.now();
+  String two(int value) => value.toString().padLeft(2, '0');
+  final date = '${stamp.year}-${two(stamp.month)}-${two(stamp.day)}';
+  final time = '${two(stamp.hour)}${two(stamp.minute)}${two(stamp.second)}';
+  return 'Snoop_Colagem_${date}_$time';
 }

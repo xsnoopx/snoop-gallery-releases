@@ -48,6 +48,7 @@ class MediaEditHandler(private val context: Context) : MethodCallHandler {
         val desiredName = call.argument<String>("desiredName")
         val exifFields = call.argument<FieldMap>("exif") ?: HashMap()
         val bytes = call.argument<ByteArray>("bytes")
+        val mimeType = call.argument<String>("mimeType")
         var destinationDir = call.argument<String>("destinationPath")
         val nameConflictStrategy = NameConflictStrategy.fromKey(call.argument<String>("nameConflictStrategy"))
         if (uri == null || desiredName == null || bytes == null || destinationDir == null || nameConflictStrategy == null) {
@@ -62,10 +63,19 @@ class MediaEditHandler(private val context: Context) : MethodCallHandler {
         }
 
         destinationDir = ensureTrailingSeparator(destinationDir)
-        provider.captureFrame(context, desiredName, exifFields, bytes, destinationDir, nameConflictStrategy, object : ImageOpCallback {
-            override fun onSuccess(fields: FieldMap) = result.success(fields)
-            override fun onFailure(throwable: Throwable) = result.error("captureFrame-failure", "failed to capture frame for uri=$uri", throwable.message)
-        })
+        provider.captureFrame(
+            context = context,
+            desiredNameWithoutExtension = desiredName,
+            exifFields = exifFields,
+            bytes = bytes,
+            targetDir = destinationDir,
+            nameConflictStrategy = nameConflictStrategy,
+            callback = object : ImageOpCallback {
+                override fun onSuccess(fields: FieldMap) = result.success(fields)
+                override fun onFailure(throwable: Throwable) = result.error("captureFrame-failure", "failed to capture frame for uri=$uri", throwable.message)
+            },
+            mimeType = mimeType ?: "image/jpeg",
+        )
     }
 
     companion object {

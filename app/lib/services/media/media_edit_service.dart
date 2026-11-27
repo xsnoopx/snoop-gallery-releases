@@ -46,6 +46,7 @@ abstract class MediaEditService {
     required Uint8List bytes,
     required String destinationAlbum,
     required NameConflictStrategy nameConflictStrategy,
+    String? mimeType,
   });
 }
 
@@ -169,6 +170,7 @@ class PlatformMediaEditService implements MediaEditService {
     required Uint8List bytes,
     required String destinationAlbum,
     required NameConflictStrategy nameConflictStrategy,
+    String? mimeType,
   }) async {
     try {
       final result = await _platform.invokeMethod('captureFrame', <String, Object?>{
@@ -178,6 +180,7 @@ class PlatformMediaEditService implements MediaEditService {
         'bytes': bytes,
         'destinationPath': destinationAlbum,
         'nameConflictStrategy': nameConflictStrategy.toPlatform(),
+        if (mimeType != null) 'mimeType': mimeType,
       });
       if (result is Map) return result.cast<String, Object?>();
     } on PlatformException catch (e, stack) {

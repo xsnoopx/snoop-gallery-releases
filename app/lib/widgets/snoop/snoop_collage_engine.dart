@@ -171,9 +171,7 @@ class SnoopCollageJob {
     required this.shape,
     required this.transforms,
     required this.filter,
-    required this.text,
-    required this.textSize,
-    required this.textAlign,
+    required this.transparent,
     required this.mixOpacity,
   });
 
@@ -194,32 +192,44 @@ class SnoopCollageJob {
   final List<int> transforms;
 
   final int filter;
-  final String text;
-  final int textSize;
-  final int textAlign;
+
+  /// Leaves the background empty so the export can keep transparency.
+  final bool transparent;
 
   /// Opacity of the second photo when a single cell mixes two photos.
   final int mixOpacity;
 }
 
-Uint8List? renderCollage(SnoopCollageJob job) {
+/// Raw pixels of the composed collage. The decorative layer is painted on top
+/// by the UI isolate, so text and stickers are rendered by Skia and stay sharp.
+class SnoopCollagePixels {
+  const SnoopCollagePixels(this.width, this.height, this.rgba);
+
+  final int width;
+  final int height;
+  final Uint8List rgba;
+}
+
+SnoopCollagePixels? renderCollage(SnoopCollageJob job) {
   final count = job.cells.length ~/ 4;
   if (count == 0 || job.sources.isEmpty) return null;
 
   final width = job.longSide;
   final height = math.max(1, (width / job.aspect).round());
-  final buffer = Uint8List(width * height * 3);
+  final buffer = Uint8List(width * height * 4);
   final bgR = (job.background >> 16) & 0xFF;
   final bgG = (job.background >> 8) & 0xFF;
   final bgB = job.background & 0xFF;
-  final bgRow = Uint8List(width * 3);
+  final bgA = job.transparent ? 0 : 255;
+  final bgRow = Uint8List(width * 4);
   for (var x = 0; x < width; x++) {
-    bgRow[x * 3] = bgR;
-    bgRow[x * 3 + 1] = bgG;
-    bgRow[x * 3 + 2] = bgB;
+    bgRow[x * 4] = bgR;
+    bgRow[x * 4 + 1] = bgG;
+    bgRow[x * 4 + 2] = bgB;
+    bgRow[x * 4 + 3] = bgA;
   }
   for (var y = 0; y < height; y++) {
-    buffer.setRange(y * width * 3, (y + 1) * width * 3, bgRow);
+    buffer.setRange(y * width * 4, (y + 1) * width * 4, bgRow);
   }
 
   final inset = job.border ~/ 2;
@@ -261,7 +271,7 @@ Uint8List? renderCollage(SnoopCollageJob job) {
         cellH: cellH,
         radius: job.radius,
         circle: job.shape == 2,
-        background: job.background,
+        background: job.transparent ? (job.background & 0x00FFFFFF) : (job.background | 0xFF000000),
       );
     }
   }
@@ -270,14 +280,11 @@ Uint8List? renderCollage(SnoopCollageJob job) {
     width: width,
     height: height,
     bytes: buffer.buffer,
-    numChannels: 3,
-    order: img.ChannelOrder.rgb,
+    numChannels: 4,
+    order: img.ChannelOrder.rgba,
   );
   canvas = _applyFilter(canvas, job.filter);
-  if (job.text.trim().isNotEmpty) {
-    canvas = _drawCaption(canvas, job);
-  }
-  return img.encodeJpg(canvas, quality: 92);
+  return SnoopCollagePixels(width, height, canvas.getBytes(order: img.ChannelOrder.rgba));
 }
 
 bool _paintCell({
@@ -330,16 +337,24 @@ bool _paintCell({
   for (var y = 0; y < cellH; y++) {
     final srcY = (y + offsetY).clamp(0, fitted.height - 1);
     final srcStart = srcY * stride + offsetX * 3;
-    final dstStart = (top + y) * canvasWidth * 3 + left * 3;
+    final dstStart = (top + y) * canvasWidth * 4 + left * 4;
     if (alpha >= 1) {
-      buffer.setRange(dstStart, dstStart + cellW * 3, pixels, srcStart);
+      for (var x = 0; x < cellW; x++) {
+        final s = srcStart + x * 3;
+        final d = dstStart + x * 4;
+        buffer[d] = pixels[s];
+        buffer[d + 1] = pixels[s + 1];
+        buffer[d + 2] = pixels[s + 2];
+        buffer[d + 3] = 255;
+      }
     } else if (alpha > 0) {
       for (var x = 0; x < cellW; x++) {
         final s = srcStart + x * 3;
-        final d = dstStart + x * 3;
+        final d = dstStart + x * 4;
         buffer[d] = (buffer[d] * (1 - alpha) + pixels[s] * alpha).round();
         buffer[d + 1] = (buffer[d + 1] * (1 - alpha) + pixels[s + 1] * alpha).round();
         buffer[d + 2] = (buffer[d + 2] * (1 - alpha) + pixels[s + 2] * alpha).round();
+        buffer[d + 3] = math.max(buffer[d + 3], (255 * alpha).round());
       }
     }
   }
@@ -360,6 +375,7 @@ void _applyMask({
   final bgR = (background >> 16) & 0xFF;
   final bgG = (background >> 8) & 0xFF;
   final bgB = background & 0xFF;
+  final bgA = (background >> 24) & 0xFF;
   final r = circle ? math.min(cellW, cellH) / 2 : radius.toDouble();
   final cx = cellW / 2, cy = cellH / 2;
   final r2 = math.min(r, math.min(cellW, cellH) / 2);
@@ -380,10 +396,11 @@ void _applyMask({
         }
       }
       if (!keep) {
-        final i = (top + y) * canvasWidth * 3 + (left + x) * 3;
+        final i = (top + y) * canvasWidth * 4 + (left + x) * 4;
         buffer[i] = bgR;
         buffer[i + 1] = bgG;
         buffer[i + 2] = bgB;
+        buffer[i + 3] = bgA;
       }
     }
   }
@@ -409,75 +426,5 @@ img.Image _applyFilter(img.Image image, int filter) {
       return img.adjustColor(image, hue: -12, saturation: 1.05);
     default:
       return image;
-  }
-}
-
-img.Image _drawCaption(img.Image canvas, SnoopCollageJob job) {
-  final text = job.text.trim();
-  // captions scale with the export size so they stay readable on a 2400px canvas
-  final ratio = switch (job.textSize) {
-    0 => .032,
-    1 => .052,
-    _ => .082,
-  };
-  final label = _textLabel(text, img.arial48);
-  if (label == null) return canvas;
-  final targetH = math.max(10, (canvas.height * ratio).round());
-  final factor = targetH / label.height;
-  final scaled = img.copyResize(
-    label,
-    width: math.max(1, (label.width * factor).round()),
-    height: targetH,
-    interpolation: img.Interpolation.cubic,
-  );
-  final margin = math.max(8, job.border);
-  final left = switch (job.textAlign) {
-    0 || 1 => margin,
-    2 => math.max(0, ((canvas.width - scaled.width) / 2).round()),
-    _ => math.max(0, canvas.width - scaled.width - margin),
-  };
-  final top = job.textAlign == 0
-      ? margin
-      : math.max(0, canvas.height - scaled.height - margin);
-  // soft drop shadow for legibility over bright photos
-  _blendLabel(canvas, scaled, left + math.max(1, (targetH * .03).round()), top + math.max(1, (targetH * .03).round()), 0x000000, .45);
-  _blendLabel(canvas, scaled, left, top, 0xFFFFFF, 1);
-  return canvas;
-}
-
-/// Renders [text] as a white label on black, used as an alpha mask.
-img.Image? _textLabel(String text, img.BitmapFont font) {
-  var textW = 0.0;
-  for (final code in text.runes) {
-    textW += (font.characters[code]?.xAdvance ?? font.size).toDouble();
-  }
-  if (textW < 1) return null;
-  final label = img.Image(width: textW.ceil() + 6, height: font.lineHeight + 6, numChannels: 3);
-  img.fill(label, color: img.ColorRgb8(0, 0, 0));
-  img.drawString(label, text, font: font, x: 3, y: 3, color: img.ColorRgb8(255, 255, 255));
-  return label;
-}
-
-void _blendLabel(img.Image canvas, img.Image label, int left, int top, int rgb, double opacity) {
-  final cr = (rgb >> 16) & 0xFF;
-  final cg = (rgb >> 8) & 0xFF;
-  final cb = rgb & 0xFF;
-  for (var y = 0; y < label.height; y++) {
-    final cy = top + y;
-    if (cy < 0 || cy >= canvas.height) continue;
-    for (var x = 0; x < label.width; x++) {
-      final cx = left + x;
-      if (cx < 0 || cx >= canvas.width) continue;
-      final alpha = (label.getPixel(x, y).r / 255) * opacity;
-      if (alpha <= .01) continue;
-      final dst = canvas.getPixel(cx, cy);
-      canvas.setPixelRgb(
-        cx,
-        cy,
-        (dst.r * (1 - alpha) + cr * alpha).round(),
-        (dst.g * (1 - alpha) + cg * alpha).round(),
-        (dst.b * (1 - alpha) + cb * alpha).round(),
-      );
-    }
   }
 }
