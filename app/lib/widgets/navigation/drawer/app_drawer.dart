@@ -11,15 +11,12 @@ import 'package:aves/model/source/tag.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/durations.dart';
 import 'package:aves/theme/icons.dart';
-import 'package:aves/theme/styles.dart';
 import 'package:aves/utils/android_file_utils.dart';
 import 'package:aves/utils/file_utils.dart';
 import 'package:aves/widgets/about/about_page.dart';
 import 'package:aves/widgets/collection/collection_page.dart';
-import 'package:aves/widgets/common/basic/text/outlined.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/common/extensions/media_query.dart';
-import 'package:aves/widgets/common/identity/aves_logo.dart';
 import 'package:aves/widgets/debug/app_debug_page.dart';
 import 'package:aves/widgets/explorer/page.dart';
 import 'package:aves/widgets/filter_grids/albums_page.dart';
@@ -122,6 +119,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
       ..._buildTypeLinks(),
       _buildAlbumLinks(context),
       ..._buildPageLinks(context),
+      ..._buildAppLinks(context),
       if (settings.enableBin) ...[
         const Divider(),
         binTile(context),
@@ -162,149 +160,102 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
-    final l10n = context.l10n;
-    final appName = l10n.appName;
-
-    Future<void> goTo(String routeName, WidgetBuilder pageBuilder) async {
-      Navigator.maybeOf(context)?.pop();
-      await Future.pause(ADurations.drawerTransitionLoose);
-      await Navigator.maybeOf(context)?.push(
-        MaterialPageRoute(
-          settings: RouteSettings(name: routeName),
-          builder: pageBuilder,
-        ),
-      );
-    }
-
-    final colorScheme = Theme.of(context).colorScheme;
-    final onPrimary = colorScheme.onPrimary;
-
-    final drawerButtonStyle = ButtonStyle(
-      padding: WidgetStateProperty.all(const EdgeInsetsDirectional.only(start: 12, end: 16)),
+  Future<void> _goTo(String routeName, WidgetBuilder pageBuilder) async {
+    Navigator.maybeOf(context)?.pop();
+    await Future.pause(ADurations.drawerTransitionLoose);
+    await Navigator.maybeOf(context)?.push(
+      MaterialPageRoute(
+        settings: RouteSettings(name: routeName),
+        builder: pageBuilder,
+      ),
     );
-    // Snoop Gallery: the drawer header sits on a branded aurora artwork.
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    // Snoop Gallery: compact header, only the app artwork (the name is part of it).
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      width: double.infinity,
       decoration: BoxDecoration(
-        color: colorScheme.primary,
+        color: Theme.of(context).colorScheme.primary,
         image: const DecorationImage(
           image: AssetImage('assets/snoop_drawer_bg.jpg'),
           fit: BoxFit.cover,
           alignment: Alignment.topCenter,
-          opacity: .98,
         ),
       ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black.withValues(alpha: .18),
-                      Colors.black.withValues(alpha: 0),
-                      Colors.black.withValues(alpha: .35),
-                    ],
-                    stops: const [0, .45, 1],
-                  ),
-                ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.black.withValues(alpha: .16),
+              Colors.black.withValues(alpha: 0),
+              Colors.black.withValues(alpha: .40),
+            ],
+            stops: const [0, .5, 1],
+          ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(top: 2, bottom: 12),
+            child: Center(
+              child: Image.asset(
+                'assets/snoop_logo.png',
+                height: 140,
+                filterQuality: FilterQuality.high,
               ),
             ),
           ),
-          SafeArea(
-            bottom: false,
-            child: OutlinedButtonTheme(
-              data: OutlinedButtonThemeData(
-                style: ButtonStyle(
-                  foregroundColor: WidgetStateProperty.all<Color>(onPrimary),
-                  overlayColor: WidgetStateProperty.all<Color>(onPrimary.withValues(alpha: .12)),
-                  iconColor: WidgetStateProperty.all<Color>(onPrimary),
-                  side: WidgetStateProperty.all<BorderSide>(BorderSide(width: 1, color: onPrimary.withValues(alpha: .24))),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: .start,
-                children: [
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: .centerStart,
-                    child: Wrap(
-                      spacing: 16,
-                      crossAxisAlignment: .center,
-                      children: [
-                        const AvesLogo(size: 64),
-                        OutlinedText(
-                          textSpans: [
-                            TextSpan(
-                              text: appName,
-                              style: AStyles.appNameStyle(context, appName).copyWith(
-                                color: Colors.white,
-                                fontSize: 38,
-                                fontWeight: .w300,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        // key is expected by test driver
-                        key: const Key('drawer-about-button'),
-                        onPressed: () => goTo(AboutPage.routeName, (_) => const AboutPage()),
-                        style: drawerButtonStyle,
-                        icon: const Icon(AIcons.info),
-                        label: Text(l10n.drawerAboutButton),
-                      ),
-                      OutlinedButton.icon(
-                        // key is expected by test driver
-                        key: const Key('drawer-settings-button'),
-                        onPressed: () => goTo(SettingsPage.routeName, (_) => const SettingsPage()),
-                        style: drawerButtonStyle,
-                        icon: const Icon(AIcons.settings),
-                        label: Text(l10n.drawerSettingsButton),
-                      ),
-                    ],
-                  ),
-                  FutureBuilder<List<Object>>(
-                    future: _profileSwitchFuture,
-                    builder: (context, snapshot) {
-                      final flags = snapshot.data;
-                      if (flags == null) return const SizedBox();
-
-                      final canRequestInteractAcrossProfiles = flags[0] as bool;
-                      final canSwitchProfile = flags[1] as bool;
-                      final profileSwitchingLabel = flags[2] as String;
-                      if ((!canRequestInteractAcrossProfiles && !canSwitchProfile) || profileSwitchingLabel.isEmpty) return const SizedBox();
-
-                      return OutlinedButton(
-                        onPressed: () async {
-                          if (canSwitchProfile) {
-                            await appProfileService.switchProfile();
-                          } else {
-                            _profileSwitchPermissionRequested = await appProfileService.requestInteractAcrossProfiles();
-                          }
-                        },
-                        child: Text(profileSwitchingLabel),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
+  }
+
+  List<Widget> _buildAppLinks(BuildContext context) {
+    final l10n = context.l10n;
+    return [
+      const Divider(),
+      ListTile(
+        // key is expected by test driver
+        key: const Key('drawer-about-button'),
+        leading: const Icon(AIcons.info),
+        title: Text(l10n.drawerAboutButton),
+        onTap: () => _goTo(AboutPage.routeName, (_) => const AboutPage()),
+      ),
+      ListTile(
+        // key is expected by test driver
+        key: const Key('drawer-settings-button'),
+        leading: const Icon(AIcons.settings),
+        title: Text(l10n.drawerSettingsButton),
+        onTap: () => _goTo(SettingsPage.routeName, (_) => const SettingsPage()),
+      ),
+      FutureBuilder<List<Object>>(
+        future: _profileSwitchFuture,
+        builder: (context, snapshot) {
+          final flags = snapshot.data;
+          if (flags == null) return const SizedBox();
+
+          final canRequestInteractAcrossProfiles = flags[0] as bool;
+          final canSwitchProfile = flags[1] as bool;
+          final profileSwitchingLabel = flags[2] as String;
+          if ((!canRequestInteractAcrossProfiles && !canSwitchProfile) || profileSwitchingLabel.isEmpty) return const SizedBox();
+
+          return ListTile(
+            leading: const Icon(AIcons.info),
+            title: Text(profileSwitchingLabel),
+            onTap: () async {
+              if (canSwitchProfile) {
+                await appProfileService.switchProfile();
+              } else {
+                _profileSwitchPermissionRequested = await appProfileService.requestInteractAcrossProfiles();
+              }
+            },
+          );
+        },
+      ),
+    ];
   }
 
   Widget _buildHomeLink() {
