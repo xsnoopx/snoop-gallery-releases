@@ -392,10 +392,17 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
           default:
             break;
         }
+      case .paused:
+        // Snoop Gallery: no media store refresh while the app is not visible, as it would
+        // keep the CPU busy in background. Changes are caught up on resume.
+        _mediaStoreSource.pauseMonitoring();
       case .resumed:
         availability.onResume();
         RecentlyAddedFilter.updateNow();
+        _mediaStoreSource.resumeMonitoring();
         _mediaStoreSource.checkForChanges();
+        // Snoop Gallery: resumes the analysis interrupted when the app went to the background
+        _mediaStoreSource.resumePendingAnalysis();
       default:
         break;
     }

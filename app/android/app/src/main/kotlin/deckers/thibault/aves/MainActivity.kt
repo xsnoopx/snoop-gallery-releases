@@ -95,6 +95,13 @@ open class MainActivity : FlutterFragmentActivity() {
     private lateinit var analysisHandler: AnalysisHandler<MainActivity>
     private lateinit var mediaSessionHandler: MediaSessionHandler
 
+    // Snoop Gallery: the background media analysis is CPU heavy (it runs a second Flutter engine
+    // and inspects every new item), so it is stopped when the app leaves the foreground.
+    // Entries already examined are persisted, and the remaining ones are analyzed the next time
+    // the app is opened, which avoids heating up the device and draining the battery in background.
+    private val backgroundHandler = Handler(Looper.getMainLooper())
+    private val stopAnalysisRunnable = Runnable { AnalysisHandler.cancelAnalysis(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         Log.i(LOG_TAG, "onCreate intent=$intent")
         logExtras(intent, "onCreate")
@@ -223,6 +230,7 @@ open class MainActivity : FlutterFragmentActivity() {
     override fun onStart() {
         Log.i(LOG_TAG, "onStart")
         super.onStart()
+        backgroundHandler.removeCallbacks(stopAnalysisRunnable)
         analysisHandler.attachToActivity()
 
         // as of Flutter v3.0.1, the window `viewInsets` and `viewPadding`
@@ -236,6 +244,8 @@ open class MainActivity : FlutterFragmentActivity() {
     override fun onStop() {
         Log.i(LOG_TAG, "onStop")
         super.onStop()
+        backgroundHandler.removeCallbacks(stopAnalysisRunnable)
+        backgroundHandler.postDelayed(stopAnalysisRunnable, ANALYSIS_STOP_DELAY_MS)
     }
 
     override fun onDestroy() {
@@ -700,6 +710,10 @@ open class MainActivity : FlutterFragmentActivity() {
         const val SCOPED_STORAGE_PERMISSION_REQUEST = 5
         const val PICK_COLLECTION_FILTERS_REQUEST = 6
         const val EDIT_REQUEST = 7
+
+        // grace period before stopping the background analysis, so that quickly switching
+        // between apps does not interrupt (and later restart) the analysis
+        const val ANALYSIS_STOP_DELAY_MS = 15_000L
 
         const val INTENT_ACTION_APP_SETTINGS = "app_settings"
         const val INTENT_ACTION_EDIT = "edit"

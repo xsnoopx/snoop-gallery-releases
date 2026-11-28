@@ -33,6 +33,7 @@ import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/services/analysis_service.dart';
 import 'package:aves/services/common/image_op_events.dart';
 import 'package:aves/services/common/services.dart';
+import 'package:aves/services/snoop_lock_controller.dart';
 import 'package:aves/widgets/aves_app.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:aves_utils/aves_utils.dart';
@@ -564,6 +565,23 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
     }
     defaultAnalysisController.dispose();
     state = SourceState.ready;
+  }
+
+  // Snoop Gallery: the background analysis worker is stopped when the app is not visible
+  // (see `MainActivity.onStop`) to avoid heating up the device and draining the battery.
+  // The items left behind are analyzed again when the app comes back to the foreground.
+  DateTime? _lastResumeAnalysisAt;
+  bool _resumingAnalysis = false;
+
+  void resumePendingAnalysis() {
+    if (!isReady || _resumingAnalysis || !settings.canUseAnalysisService || snoopLock.isActive) return;
+    final now = DateTime.now();
+    final last = _lastResumeAnalysisAt;
+    if (last != null && now.difference(last) < const Duration(minutes: 2)) return;
+    if (!allEntries.any(TagMixin.catalogEntriesTest)) return;
+    _lastResumeAnalysisAt = now;
+    _resumingAnalysis = true;
+    unawaited(analyze(null).whenComplete(() => _resumingAnalysis = false));
   }
 
   void onAspectRatioChanged() => eventBus.fire(AspectRatioChangedEvent());

@@ -2,6 +2,7 @@ package deckers.thibault.aves.channel.calls
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.BatteryManager
 import android.content.ContextWrapper
 import android.util.Log
 import androidx.core.app.ComponentActivity
@@ -57,6 +58,14 @@ class AnalysisHandler<T>(private val activity: T, private val onAnalysisComplete
             return
         }
 
+        // Snoop Gallery: the analysis runs in a separate Flutter engine and is CPU heavy,
+        // so it is skipped when the device is about to run out of battery.
+        if (isBatteryTooLow()) {
+            Log.i(LOG_TAG, "skipping analysis because battery is low and not charging")
+            result.success(null)
+            return
+        }
+
         val activityManager = activity.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val runningAppProcesses = activityManager?.runningAppProcesses
         if (runningAppProcesses != null) {
@@ -92,6 +101,19 @@ class AnalysisHandler<T>(private val activity: T, private val onAnalysisComplete
         result.success(null)
     }
 
+    private fun isBatteryTooLow(): Boolean {
+        return try {
+            val batteryManager = activity.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return false
+            val level = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            if (level <= 0) return false
+            val charging = batteryManager.isCharging
+            !charging && level < LOW_BATTERY_THRESHOLD
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "failed to check battery level", e)
+            false
+        }
+    }
+
     private var attached = false
 
     fun attachToActivity() {
@@ -114,5 +136,22 @@ class AnalysisHandler<T>(private val activity: T, private val onAnalysisComplete
         private val LOG_TAG = LogUtils.createTag<AnalysisHandler<ComponentActivity>>()
         const val CHANNEL = "deckers.thibault/aves/analysis"
         private const val ANALYSIS_WORK_NAME = "analysis_work"
+        private const val LOW_BATTERY_THRESHOLD = 15
+
+        /**
+         * Stops the background analysis worker. The analysis is resumable: entries already examined
+         * are persisted and the remaining ones are picked up the next time the app is opened.
+         */
+        fun cancelAnalysis(context: Context) {
+            val appContext = context.applicationContext
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    Log.i(LOG_TAG, "cancelling analysis work because the app is not visible")
+                    WorkManager.getInstance(appContext).cancelUniqueWork(ANALYSIS_WORK_NAME)
+                } catch (e: Exception) {
+                    Log.w(LOG_TAG, "failed to cancel analysis work", e)
+                }
+            }
+        }
     }
 }

@@ -28,6 +28,8 @@ class SnoopLockController extends ChangeNotifier {
 
   bool _loaded = false;
   bool _active = false;
+  SnoopLockState _state = SnoopLockState.empty;
+  String _entryStatus = '';
   bool _hasDeviceCredential = false;
   int _failedAttempts = 0;
   String? _pinHash;
@@ -40,6 +42,16 @@ class SnoopLockController extends ChangeNotifier {
   bool get isLoaded => _loaded;
 
   bool get isActive => _active;
+
+  /// Platform view of the pinning: whether the app is really pinned right now and whether the
+  /// device allows pinning at all.
+  SnoopLockState get state => _state;
+
+  bool get isPinned => _state.pinned;
+
+  bool get pinningEnabled => _state.pinningEnabled;
+
+  String get entryStatus => _entryStatus;
 
   bool get hasCustomPin => _pinHash != null && _pinSalt != null;
 
@@ -69,7 +81,8 @@ class SnoopLockController extends ChangeNotifier {
     _albums = _readSet(await securityService.readValue<String>(_albumsKey));
     _lockOnViewer = (await securityService.readValue<bool>(_lockOnViewerKey)) ?? true;
     _hasDeviceCredential = await _service.hasDeviceCredential();
-    _active = await _service.refresh();
+    _state = await _service.state();
+    _active = _state.locked;
     _loaded = true;
     notifyListeners();
   }
@@ -99,21 +112,43 @@ class SnoopLockController extends ChangeNotifier {
     return hasCustomPin || await _service.hasDeviceCredential();
   }
 
+  /// Turns the mode on. The platform pins the app (home/recents/notifications blocked) and the
+  /// gallery is covered by the lock page.
   Future<bool> activate() async {
-    final ok = await _service.enter();
-    _active = ok;
+    _entryStatus = await _service.enter();
+    _active = _service.isActive;
     _failedAttempts = 0;
     notifyListeners();
-    return ok;
+    _state = await _service.state();
+    notifyListeners();
+    return _active;
   }
 
   Future<bool> deactivate() async {
     final ok = await _service.exit();
     _active = false;
     _failedAttempts = 0;
+    _state = await _service.state();
     notifyListeners();
     return ok;
   }
+
+  /// Re-reads the pinning state (the system confirms it asynchronously).
+  Future<void> refreshState() async {
+    final next = await _service.state();
+    _state = next;
+    if (next.locked) _active = true;
+    notifyListeners();
+  }
+
+  /// Asks the platform to pin the app again, e.g. after the user enabled screen pinning.
+  Future<bool> pinNow() async {
+    _entryStatus = await _service.pin();
+    await refreshState();
+    return isPinned;
+  }
+
+  Future<void> openPinningSettings() => _service.openPinningSettings();
 
   /// Checks the app specific PIN without leaving the locked mode.
   ///

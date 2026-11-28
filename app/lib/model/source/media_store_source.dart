@@ -413,8 +413,18 @@ class MediaStoreSource extends CollectionSource {
     return tempUris;
   }
 
+  @override
+  void resumeMonitoring() {
+    super.resumeMonitoring();
+    // Snoop Gallery: flush the changes accumulated while monitoring was paused
+    if (_changedUris.isNotEmpty) onStoreChanged(null);
+  }
+
   void onStoreChanged(String? uri) {
     if (uri != null) _changedUris.add(uri);
+    // Snoop Gallery: when monitoring is paused (e.g. the app is in the background), the changes
+    // are only accumulated and processed on resume, instead of being retried in a loop.
+    if (!canRefresh) return;
     if (_changedUris.isNotEmpty) {
       _changeDebouncer(() async {
         final todo = _changedUris.toSet();

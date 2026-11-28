@@ -1,18 +1,25 @@
 import 'package:aves/services/common/channel.dart';
 import 'package:flutter/services.dart';
 
-/// Snoop Gallery: platform bridge for the "Modo Privativo" (screen pinning) mode.
+/// Snoop Gallery: platform bridge for the "Modo Privativo" (lock task / screen pinning) mode.
 class SnoopLockService {
   static const _platform = AvesMethodChannel('snoop/lock');
+
+  static const statusRequested = 'requested';
+  static const statusNeedsPinning = 'needs-pinning';
+  static const statusUnsupported = 'unsupported';
+  static const statusError = 'error';
 
   bool _active = false;
 
   bool get isActive => _active;
 
-  Future<bool> enter() async {
-    final ok = await _invoke<bool>('enter') ?? false;
-    _active = ok;
-    return ok;
+  /// Turns the mode on. Returns the platform status: `requested` when the pin was asked for,
+  /// `needs-pinning` when the user must enable screen pinning in the system settings first.
+  Future<String> enter() async {
+    final status = await _invoke<String>('enter') ?? statusError;
+    _active = status != statusError && status != statusUnsupported;
+    return status;
   }
 
   Future<bool> exit() async {
@@ -21,9 +28,24 @@ class SnoopLockService {
     return ok;
   }
 
-  Future<bool> refresh() async {
-    _active = await _invoke<bool>('status') ?? false;
-    return _active;
+  /// Retries only the pinning request, for when the user just enabled it.
+  Future<String> pin() async => await _invoke<String>('pin') ?? statusError;
+
+  Future<SnoopLockState> state() async {
+    final map = await _invoke<Map<Object?, Object?>>('status');
+    if (map == null) return SnoopLockState.empty;
+    _active = map['locked'] == true;
+    return SnoopLockState(
+      locked: map['locked'] == true,
+      pinned: map['pinned'] == true,
+      pinningEnabled: map['pinningEnabled'] == true,
+    );
+  }
+
+  Future<bool> pinningEnabled() async => await _invoke<bool>('pinningEnabled') ?? false;
+
+  Future<void> openPinningSettings() async {
+    await _invoke<bool>('openPinningSettings');
   }
 
   /// Blocks screenshots, screen recording and the recents thumbnail.
@@ -50,4 +72,15 @@ class SnoopLockService {
       return null;
     }
   }
+}
+
+/// Whether the OS is currently keeping the app pinned, and whether it can do that at all.
+class SnoopLockState {
+  const SnoopLockState({required this.locked, required this.pinned, required this.pinningEnabled});
+
+  final bool locked;
+  final bool pinned;
+  final bool pinningEnabled;
+
+  static const empty = SnoopLockState(locked: false, pinned: false, pinningEnabled: false);
 }

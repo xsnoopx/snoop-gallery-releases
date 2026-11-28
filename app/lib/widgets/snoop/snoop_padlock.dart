@@ -386,9 +386,9 @@ class _SnoopUnlockSheetState extends State<SnoopUnlockSheet> {
 
 /// Full screen shown while the "Modo Privativo" is active.
 ///
-/// It replaces the platform screen pinning (which made Android display its own
-/// "pin app" dialog and the "swipe up to unpin" hint). Here the only way out is
-/// tapping the padlock and confirming the PIN (or the device credential).
+/// The app is also pinned by the platform (lock task mode), so Home, recents, the
+/// notification shade and the status bar are blocked while this page is up. The only
+/// way out is confirming the PIN (or the device credential) and turning the mode off.
 class SnoopLockPage extends StatefulWidget {
   const SnoopLockPage({super.key});
 
@@ -404,20 +404,61 @@ class SnoopLockPage extends StatefulWidget {
   State<SnoopLockPage> createState() => _SnoopLockPageState();
 }
 
-class _SnoopLockPageState extends State<SnoopLockPage> {
+class _SnoopLockPageState extends State<SnoopLockPage> with WidgetsBindingObserver {
+  bool _unlocking = false;
+  Timer? _pinWatch;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // the pin request is confirmed by a system dialog, which does not pause the activity:
+    // poll the platform until it reports the app as pinned, then stop
+    _pinWatch = Timer.periodic(const Duration(seconds: 2), (_) async {
+      if (!mounted || !snoopLock.isActive || snoopLock.isPinned || !snoopLock.pinningEnabled) {
+        _pinWatch?.cancel();
+        return;
+      }
+      await snoopLock.refreshState();
+    });
     // full screen lock: the status/navigation bars are hidden while the page is up
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     // the lock screen owns the whole screen: hide any snack bar left behind
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+      // the system confirms the pin asynchronously (and asks for it on devices without a
+      // device owner), so re-read the state once the dialog is gone
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (!mounted) return;
+      await snoopLock.refreshState();
+      if (!mounted) return;
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    unawaited(_onResumed());
+  }
+
+  /// Coming back from the system settings (or from a cancelled pin dialog): keep the app
+  /// pinned and the bars hidden while the lock page is up.
+  Future<void> _onResumed() async {
+    await snoopLock.refreshState();
+    if (!mounted) return;
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+    // never re-pin while the unlock sheet (or the system credential prompt) is in front
+    if (_unlocking) return;
+    if (snoopLock.isActive && !snoopLock.isPinned && snoopLock.pinningEnabled) {
+      await snoopLock.pinNow();
+    }
+  }
+
+  @override
   void dispose() {
+    _pinWatch?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     // give the bars back to the gallery in whatever mode the device supports
     if (device.supportEdgeToEdgeUIMode) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -428,12 +469,16 @@ class _SnoopLockPageState extends State<SnoopLockPage> {
   }
 
   Future<void> _unlock() async {
-    // keeps the protection on: only this session is unlocked
-    final unlocked = await showSnoopUnlockSheet(context, leaveMode: false);
-    if (unlocked && mounted) {
-      // imperative pop on purpose: `maybePop` would be blocked by the `PopScope` below
-      Navigator.of(context).pop();
-    }
+    if (_unlocking) return;
+    _unlocking = true;
+    // leaves the mode altogether: the platform unpins the app and lifts `FLAG_SECURE`, so the
+    // user can go home again (keeping the mode on would leave the app pinned with no way out)
+    final unlocked = await showSnoopUnlockSheet(context, leaveMode: true);
+    _unlocking = false;
+    if (!mounted || !unlocked) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Modo Privativo desativado')));
+    // imperative pop on purpose: `maybePop` would be blocked by the `PopScope` below
+    Navigator.of(context).pop();
   }
 
   @override
@@ -442,48 +487,102 @@ class _SnoopLockPageState extends State<SnoopLockPage> {
       canPop: false,
       child: Scaffold(
         backgroundColor: _surface,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GestureDetector(
-                  onTap: _unlock,
-                  child: Container(
-                    width: 116,
-                    height: 116,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _gold.withValues(alpha: 0.12),
-                      border: Border.all(color: _gold.withValues(alpha: 0.45)),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GestureDetector(
+                    onTap: _unlock,
+                    child: Container(
+                      width: 116,
+                      height: 116,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _gold.withValues(alpha: 0.12),
+                        border: Border.all(color: _gold.withValues(alpha: 0.45)),
+                      ),
+                      child: const Icon(Icons.lock, color: _gold, size: 52),
                     ),
-                    child: const Icon(Icons.lock, color: _gold, size: 52),
                   ),
-                ),
-                const SizedBox(height: 26),
-                const Text(
-                  'Modo Privativo',
-                  style: TextStyle(color: _tx, fontSize: 22, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Toque no cadeado para desbloquear',
-                  style: TextStyle(color: _dim, fontSize: 15),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 28),
-                FilledButton.icon(
-                  onPressed: _unlock,
-                  icon: const Icon(Icons.lock_open_outlined),
-                  label: const Text('Desbloquear'),
-                  style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black),
-                ),
-              ],
+                  const SizedBox(height: 26),
+                  const Text(
+                    'Modo Privativo',
+                    style: TextStyle(color: _tx, fontSize: 22, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Toque no cadeado para desbloquear',
+                    style: TextStyle(color: _dim, fontSize: 15),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 28),
+                  FilledButton.icon(
+                    onPressed: _unlock,
+                    icon: const Icon(Icons.lock_open_outlined),
+                    label: const Text('Desbloquear'),
+                    style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black),
+                  ),
+                  // the system confirms the pinning asynchronously (and can drop it when the app
+                  // goes to the background), so this card follows the platform state live
+                  AnimatedBuilder(animation: snoopLock, builder: (_, _) => _buildPinningNotice()),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  /// Shown while the app is not really pinned: without the platform lock task, Home, recents
+  /// and the notification shade still work, so the mode would be only a cover screen.
+  Widget _buildPinningNotice() {
+    if (!snoopLock.isActive || snoopLock.isPinned) return const SizedBox.shrink();
+    final allowed = snoopLock.pinningEnabled;
+    return Container(
+      margin: const EdgeInsets.only(top: 32),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: BoxDecoration(
+        color: _gold.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _gold.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            allowed ? 'Tela cheia não confirmada' : 'Falta ativar "Fixar tela" no Android',
+            style: const TextStyle(color: _tx, fontSize: 15, fontWeight: FontWeight.w600),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            allowed
+                ? 'Confirme "Fixar" na janela do Android para o cadeado bloquear Home, recentes e notificações.'
+                : 'Sem isso o cadeado não impede o botão Home, os apps recentes nem as notificações.',
+            style: const TextStyle(color: _dim, fontSize: 13, height: 1.35),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: allowed ? _pin : _openPinningSettings,
+            icon: Icon(allowed ? Icons.push_pin_outlined : Icons.settings_outlined),
+            label: Text(allowed ? 'Fixar agora' : 'Abrir ajustes'),
+            style: FilledButton.styleFrom(
+              backgroundColor: _gold,
+              foregroundColor: Colors.black,
+              minimumSize: const Size.fromHeight(44),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _pin() => unawaited(snoopLock.pinNow());
+
+  void _openPinningSettings() => unawaited(snoopLock.openPinningSettings());
 }
