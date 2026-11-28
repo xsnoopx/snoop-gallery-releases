@@ -156,6 +156,23 @@ class _SnoopFramePageState extends State<SnoopFramePage> {
     );
   }
 
+  void _openFullPreview() {
+    if (_images.isEmpty) return;
+    Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        opaque: true,
+        transitionDuration: const Duration(milliseconds: 180),
+        pageBuilder: (context, animation, secondary) => _FullPreviewPage(
+          image: _images[_imageIndex],
+          frame: _frame,
+          caption: _caption,
+          aspect: _aspect,
+        ),
+        transitionsBuilder: (context, animation, secondary, child) => FadeTransition(opacity: animation, child: child),
+      ),
+    );
+  }
+
   Widget _buildPreview() {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -167,20 +184,51 @@ class _SnoopFramePageState extends State<SnoopFramePage> {
           height = maxHeight;
           width = height * _aspect;
         }
-        return Center(
-          child: SizedBox(
-            width: width,
-            height: height,
-            child: ClipRect(
-              child: CustomPaint(
-                painter: _FramedPhotoPainter(
-                  image: _images[_imageIndex],
-                  frame: _frame,
-                  caption: _caption,
+        return Column(
+          children: [
+            Expanded(
+              child: Center(
+                child: GestureDetector(
+                  onTap: _openFullPreview,
+                  child: Container(
+                    width: width,
+                    height: height,
+                    decoration: BoxDecoration(
+                      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .55), blurRadius: 24, spreadRadius: 2)],
+                    ),
+                    child: ClipRect(
+                      child: CustomPaint(
+                        painter: _FramedPhotoPainter(
+                          image: _images[_imageIndex],
+                          frame: _frame,
+                          caption: _caption,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.zoom_out_map, size: 13, color: Colors.white38),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Toque na foto para ver de perto · ${snoopFrameHint(_frame)}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white54, fontSize: 11, height: 1.25),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         );
       },
     );
@@ -224,7 +272,7 @@ class _SnoopFramePageState extends State<SnoopFramePage> {
             ),
             const SizedBox(height: 10),
             SizedBox(
-              height: 92,
+              height: 110,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: snoopFrameGroups[_groupIndex].frames.length,
@@ -235,10 +283,10 @@ class _SnoopFramePageState extends State<SnoopFramePage> {
                     onTap: () => setState(() => _frame = frame),
                     child: Column(
                       children: [
-                        SnoopFrameThumb(frame: frame, size: 58, selected: _frame == frame),
+                        SnoopFrameThumb(frame: frame, size: 76, image: _images[_imageIndex], selected: _frame == frame),
                         const SizedBox(height: 4),
                         SizedBox(
-                          width: 62,
+                          width: 76,
                           child: Text(
                             snoopFrameName(frame),
                             maxLines: 1,
@@ -306,6 +354,41 @@ class _FramedPhotoPainter extends CustomPainter {
   @override
   bool shouldRepaint(_FramedPhotoPainter oldDelegate) =>
       oldDelegate.image != image || oldDelegate.frame != frame || oldDelegate.caption != caption;
+}
+
+/// Zoomable, full screen view of the framed photo, so the frame can be judged
+/// before it is applied.
+class _FullPreviewPage extends StatelessWidget {
+  const _FullPreviewPage({required this.image, required this.frame, required this.caption, required this.aspect});
+
+  final ui.Image image;
+  final SnoopFrame frame;
+  final String caption;
+  final double aspect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: Text(snoopFrameName(frame), style: const TextStyle(fontSize: 16)),
+      ),
+      body: SafeArea(
+        child: InteractiveViewer(
+          minScale: 1,
+          maxScale: 5,
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: aspect <= 0 ? 1 : aspect,
+              child: CustomPaint(painter: _FramedPhotoPainter(image: image, frame: frame, caption: caption)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Human readable file name, e.g. `Snoop_Moldura_2026-11-27_173245`.

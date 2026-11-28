@@ -1,17 +1,17 @@
+import 'dart:async';
+
 import 'package:aves/services/snoop_lock_controller.dart';
-import 'package:aves/widgets/snoop/snoop_padlock.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 
-/// Snoop Gallery: keeps the "Modo Privativo" protection on while the app is in use.
+/// Snoop Gallery: keeps the "Modo Privativo" alive while the app is in use.
 ///
-/// Captures are already blocked by the platform as soon as the mode is active
-/// (`SnoopLockHandler` sets `FLAG_SECURE`). This guard adds the session lock:
-/// when the app goes to the background and comes back, the gallery is covered by
-/// [SnoopLockPage] until the PIN (or the device credential) is confirmed.
+/// Turning the padlock on pins the app, hides the system bars and blocks captures, but the
+/// gallery is never covered: it stays on screen and fully usable. This guard only refreshes that
+/// state (and asks the platform to pin again when the pin was dropped) on the way back to the
+/// foreground.
 class SnoopLockGuard extends StatefulWidget {
-  const SnoopLockGuard({super.key, required this.navigatorKey, required this.child});
+  const SnoopLockGuard({super.key, required this.child});
 
-  final GlobalKey<NavigatorState> navigatorKey;
   final Widget child;
 
   @override
@@ -19,8 +19,7 @@ class SnoopLockGuard extends StatefulWidget {
 }
 
 class _SnoopLockGuardState extends State<SnoopLockGuard> with WidgetsBindingObserver {
-  bool _leftForeground = false;
-  bool _lockRouteOpen = false;
+  bool _wasPinned = false;
 
   @override
   void initState() {
@@ -36,25 +35,23 @@ class _SnoopLockGuardState extends State<SnoopLockGuard> with WidgetsBindingObse
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    switch (state) {
-      case .paused || .hidden:
-        _leftForeground = true;
-      case .resumed:
-        if (_leftForeground) {
-          _leftForeground = false;
-          _lock();
-        }
-      default:
-        break;
-    }
+    if (state != AppLifecycleState.resumed) return;
+    unawaited(_keepLocked());
   }
 
-  void _lock() {
-    if (!snoopLock.isActive || _lockRouteOpen) return;
-    final navigator = widget.navigatorKey.currentState;
-    if (navigator == null) return;
-    _lockRouteOpen = true;
-    navigator.push(SnoopLockPage.route()).whenComplete(() => _lockRouteOpen = false);
+  Future<void> _keepLocked() async {
+    if (!snoopLock.isActive) {
+      _wasPinned = false;
+      return;
+    }
+    await snoopLock.refreshState();
+    if (!snoopLock.isActive) return;
+    await snoopLock.applyFullscreen(true);
+    // a call or the system itself can drop the pin: put it back, still without covering the gallery
+    if (snoopLock.pinningEnabled && !snoopLock.isPinned && _wasPinned) {
+      await snoopLock.pinNow();
+    }
+    _wasPinned = snoopLock.isPinned;
   }
 
   @override

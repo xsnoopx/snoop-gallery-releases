@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:aves/model/device.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/services/snoop_lock_service.dart';
 import 'package:crypto/crypto.dart';
@@ -112,8 +114,8 @@ class SnoopLockController extends ChangeNotifier {
     return hasCustomPin || await _service.hasDeviceCredential();
   }
 
-  /// Turns the mode on. The platform pins the app (home/recents/notifications blocked) and the
-  /// gallery is covered by the lock page.
+  /// Turns the mode on. The platform pins the app (home/recents/notifications blocked) and hides
+  /// the system bars, while the gallery stays on screen and fully usable.
   Future<bool> activate() async {
     _entryStatus = await _service.enter();
     _active = _service.isActive;
@@ -121,6 +123,7 @@ class SnoopLockController extends ChangeNotifier {
     notifyListeners();
     _state = await _service.state();
     notifyListeners();
+    if (_active) await applyFullscreen(true);
     return _active;
   }
 
@@ -130,7 +133,26 @@ class SnoopLockController extends ChangeNotifier {
     _failedAttempts = 0;
     _state = await _service.state();
     notifyListeners();
+    await applyFullscreen(false);
     return ok;
+  }
+
+  /// Hides (or brings back) the status and navigation bars.
+  ///
+  /// The platform pinning already drops the status bar; going immersive too keeps the app edge to
+  /// edge so the gallery reads as one full screen surface while the mode is on.
+  Future<void> applyFullscreen(bool locked) async {
+    try {
+      if (locked) {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      } else if (device.supportEdgeToEdgeUIMode) {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      } else {
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values);
+      }
+    } catch (_) {
+      // the window may be gone already; nothing to restore
+    }
   }
 
   /// Re-reads the pinning state (the system confirms it asynchronously).
@@ -209,6 +231,13 @@ class SnoopLockController extends ChangeNotifier {
   /// Verifies the app specific PIN. On success the app leaves the locked mode.
   Future<bool> tryUnlock(String pin) async {
     final ok = await unlockSession(pin);
+    if (ok) await deactivate();
+    return ok;
+  }
+
+  /// Biometric fallback that also leaves the locked mode.
+  Future<bool> unlockWithBiometric({String reason = 'Desbloquear o Snoop Gallery'}) async {
+    final ok = await unlockSessionWithBiometric(reason: reason);
     if (ok) await deactivate();
     return ok;
   }

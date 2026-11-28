@@ -2,6 +2,7 @@ import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/services/snoop_lock_controller.dart';
 import 'package:aves/widgets/common/basic/scaffold.dart';
 import 'package:aves/widgets/snoop/snoop_app_icon_page.dart';
+import 'package:aves/widgets/snoop/snoop_donate.dart';
 import 'package:aves/widgets/settings/common/tiles/sub_page.dart';
 import 'package:aves/widgets/settings/settings_definition.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,7 +23,7 @@ class SnoopSection extends SettingsSection {
   String title(BuildContext context) => 'Snoop';
 
   @override
-  Future<List<SettingsTile>> tiles(BuildContext context) async => [SettingsTileSnoopLock(), SettingsTileSnoopAppIcon()];
+  Future<List<SettingsTile>> tiles(BuildContext context) async => [SettingsTileSnoopLock(), SettingsTileSnoopAppIcon(), SettingsTileSnoopDonate()];
 }
 
 class SettingsTileSnoopAppIcon extends SettingsTile {
@@ -85,7 +86,7 @@ class _SnoopLockSettingsPageState extends State<SnoopLockSettingsPage> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text(
-                  'Toque no cadeado: o app entra em tela cheia e cobre tudo na mesma hora, com prints bloqueados. Para sair, toque no cadeado de novo e confirme a biometria ou a senha.',
+                  'Toque no cadeado: a galeria continua aberta e utilizavel, mas o app fica preso em tela cheia — sem Home, recentes, notificacoes nem prints. Para sair, toque no cadeado de novo e confirme a biometria ou a senha.',
                   style: TextStyle(color: _dim, fontSize: 13),
                 ),
               ),
@@ -97,7 +98,7 @@ class _SnoopLockSettingsPageState extends State<SnoopLockSettingsPage> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 2, 16, 10),
                 child: Text(
-                  'O cadeado vale para o app inteiro. Ao tocar nele, o Snoop cobre a tela na hora e bloqueia prints e gravacoes; para sair, toque no cadeado de novo e confirme a biometria, a senha do celular ou a senha do Snoop.',
+                  'O cadeado vale para o app inteiro. Ao tocar nele, o Snoop prende o app em tela cheia (Fixar tela do Android) e bloqueia prints e gravacoes, sem parar a galeria; para sair, toque no cadeado de novo e confirme a biometria, a senha do celular ou a senha do Snoop.',
                   style: TextStyle(color: _dim, fontSize: 13),
                 ),
               ),

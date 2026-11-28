@@ -310,7 +310,6 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
                                 disableAnimations: false,
                               ),
                               child: SnoopLockGuard(
-                                navigatorKey: navigatorKey,
                                 child: MaterialApp(
                                   navigatorKey: navigatorKey,
                                   home: home,

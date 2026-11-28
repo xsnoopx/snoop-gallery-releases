@@ -1781,7 +1781,7 @@ class _Template {
 
 const _templates = <_Template>[
   _Template('Polaroid', 'Clássico instantâneo, com faixa branca embaixo.', 1, 18, 0xFFFFFF, SnoopFrame.polaroid, 3),
-  _Template('Retrô', 'Cores lavadas, cantos dobrados e papel bege.', .8, 22, 0xEFE6DA, SnoopFrame.folded, 6),
+  _Template('Retrô', 'Cores lavadas e papel artesanal bege.', .8, 22, 0xEFE6DA, SnoopFrame.deckle, 6),
   _Template('Neon', 'Fundo roxo, cores fortes e composição justa.', 1, 8, 0x2A1B3D, SnoopFrame.none, 3),
   _Template('Viagem', 'Areia quente, fita adesiva e formato vertical.', 9 / 16, 16, 0xD9C7B2, SnoopFrame.tape, 7),
   _Template('Aniversário', 'Rosa, fita e clima de festa.', 4 / 5, 14, 0xF6D7DD, SnoopFrame.tape, 3),

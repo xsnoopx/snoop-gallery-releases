@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:aves/app_mode.dart';
 import 'package:aves/model/device.dart';
@@ -33,8 +32,8 @@ import 'package:aves/widgets/dialogs/convert_entry_dialog.dart';
 import 'package:aves/widgets/dialogs/entry_editors/rename_entry_dialog.dart';
 import 'package:aves/widgets/settings/settings_page.dart';
 import 'package:aves/widgets/snoop/snoop_collage_page.dart';
+import 'package:aves/widgets/snoop/snoop_crop_page.dart';
 import 'package:aves/widgets/snoop/snoop_frame_page.dart';
-import 'package:aves/widgets/snoop/snoop_image_editor.dart';
 import 'package:aves/widgets/snoop/snoop_video_editor.dart';
 import 'package:aves/widgets/viewer/action/entry_info_action_delegate.dart';
 import 'package:aves/widgets/viewer/action/printer.dart';
@@ -344,27 +343,15 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
     if (!entry.isImage) return;
     if (!await checkStoragePermissionForAlbums(context, {entry.directory}.nonNulls.toSet(), entries: {entry})) return;
 
-    final result = await showAvesDialog<(double, int)>(
-      context: context,
-      builder: (context) => SnoopResizeDialog(width: entry.width, height: entry.height),
-      routeSettings: const RouteSettings(name: SnoopResizeDialog.routeName),
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: SnoopCropPage.routeName),
+        builder: (context) => SnoopCropPage(entry: entry),
+      ),
     );
-    if (result == null || !context.mounted) return;
-    final (scale, quality) = result;
-
-    await _runSnoopJob(
-      context,
-      title: 'Redimensionando…',
-      successMessage: 'Cópia criada',
-      job: () async {
-        final bytes = await resizeSnoopImage(entry, scale: scale, quality: quality);
-        if (bytes == null) return false;
-        final width = math.max(1, (entry.width * scale).round());
-        final height = math.max(1, (entry.height * scale).round());
-        final basename = '${entry.bestTitle ?? 'foto'}_${width}x$height';
-        return saveSnoopImage(entry, basename: basename, bytes: bytes);
-      },
-    );
+    if (saved == true && context.mounted) {
+      showFeedback(context, FeedbackType.info, 'Cópia criada');
+    }
   }
 
   Future<void> _snoopCollage(BuildContext context, AvesEntry entry) async {
@@ -394,43 +381,6 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
     }
   }
 
-  /// Runs [job] behind a blocking progress dialog.
-  Future<void> _runSnoopJob(
-    BuildContext context, {
-    required String title,
-    required String successMessage,
-    required Future<bool> Function() job,
-  }) async {
-    unawaited(
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => PopScope(
-          canPop: false,
-          child: AlertDialog(
-            content: Row(
-              children: [
-                const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
-                const SizedBox(width: 20),
-                Expanded(child: Text(title)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    // let the dialog show before the heavy work starts
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-
-    var ok = false;
-    try {
-      ok = await job();
-    } finally {
-      if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
-    }
-    if (!context.mounted) return;
-    showFeedback(context, ok ? FeedbackType.info : FeedbackType.warn, ok ? successMessage : 'Não foi possível criar o arquivo');
-  }
 
   Future<void> _handleEditResult(BuildContext context, String? resultUri, String? mimeType) async {
     final _collection = collection;
