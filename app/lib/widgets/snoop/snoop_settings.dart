@@ -1,6 +1,7 @@
 import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/services/snoop_lock_controller.dart';
 import 'package:aves/widgets/common/basic/scaffold.dart';
+import 'package:aves/widgets/snoop/snoop_app_icon_page.dart';
 import 'package:aves/widgets/settings/common/tiles/sub_page.dart';
 import 'package:aves/widgets/settings/settings_definition.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,10 +19,26 @@ class SnoopSection extends SettingsSection {
   Widget icon(BuildContext context) => const Icon(Icons.lock_outline, color: _gold);
 
   @override
-  String title(BuildContext context) => 'Modo Privativo';
+  String title(BuildContext context) => 'Snoop';
 
   @override
-  Future<List<SettingsTile>> tiles(BuildContext context) async => [SettingsTileSnoopLock()];
+  Future<List<SettingsTile>> tiles(BuildContext context) async => [SettingsTileSnoopLock(), SettingsTileSnoopAppIcon()];
+}
+
+class SettingsTileSnoopAppIcon extends SettingsTile {
+  @override
+  List<String> get settingKeys => const [];
+
+  @override
+  String title(BuildContext context) => 'Ícone e nome do app';
+
+  @override
+  Widget build(BuildContext context) => SettingsSubPageTile(
+    title: (_) => 'Ícone e nome do app',
+    subtitle: (_) => const Text('Escolha o ícone, com nomes que começam com G'),
+    routeName: SnoopAppIconPage.routeName,
+    builder: (_) => const SnoopAppIconPage(),
+  );
 }
 
 class SettingsTileSnoopLock extends SettingsTile {
@@ -63,66 +80,32 @@ class _SnoopLockSettingsPageState extends State<SnoopLockSettingsPage> {
       body: AnimatedBuilder(
         animation: snoopLock,
         builder: (context, _) {
-          final scope = snoopLock.scope;
           return ListView(
             children: [
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text(
-                  'O cadeado cobre o app com a tela de bloqueio e bloqueia prints de tela enquanto estiver ativo. Para sair, toque no cadeado e confirme a senha: nao existe gesto nem atalho do sistema para desbloquear.',
+                  'Toque no cadeado: o app entra em tela cheia e cobre tudo na mesma hora, com prints bloqueados. Para sair, toque no cadeado de novo e confirme a biometria ou a senha.',
                   style: TextStyle(color: _dim, fontSize: 13),
                 ),
               ),
               const Divider(),
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Text('ONDE O CADEADO ATUA', style: TextStyle(color: _dim, fontSize: 12, fontWeight: FontWeight.w700)),
+                child: Text('COMO FUNCIONA', style: TextStyle(color: _dim, fontSize: 12, fontWeight: FontWeight.w700)),
               ),
-              RadioListTile<SnoopLockScope>(
-                value: SnoopLockScope.general,
-                groupValue: scope,
-                title: const Text('Geral'),
-                subtitle: const Text('Em qualquer tela do app'),
-                onChanged: (v) => snoopLock.setScope(v!),
-              ),
-              RadioListTile<SnoopLockScope>(
-                value: SnoopLockScope.folders,
-                groupValue: scope,
-                title: const Text('So pastas selecionadas'),
-                subtitle: Text(snoopLock.folders.isEmpty ? 'Nenhuma pasta escolhida' : snoopLock.folders.length.toString() + ' pasta(s) escolhida(s)'),
-                onChanged: (v) => snoopLock.setScope(v!),
-              ),
-              RadioListTile<SnoopLockScope>(
-                value: SnoopLockScope.albums,
-                groupValue: scope,
-                title: const Text('So albuns selecionados'),
-                subtitle: Text(snoopLock.albums.isEmpty ? 'Nenhum album escolhido' : snoopLock.albums.length.toString() + ' album(ns) escolhido(s)'),
-                onChanged: (v) => snoopLock.setScope(v!),
-              ),
-              if (scope != SnoopLockScope.general)
-                ListTile(
-                  leading: const Icon(Icons.folder_outlined),
-                  title: const Text('Escolher pastas ou albuns'),
-                  subtitle: const Text('Marque onde o cadeado pode ser ativado'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      settings: const RouteSettings(name: SnoopScopePickerPage.routeName),
-                      builder: (_) => SnoopScopePickerPage(kind: scope == SnoopLockScope.albums ? SnoopScopeKind.albums : SnoopScopeKind.folders),
-                    ),
-                  ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 2, 16, 10),
+                child: Text(
+                  'O cadeado vale para o app inteiro. Ao tocar nele, o Snoop cobre a tela na hora e bloqueia prints e gravacoes; para sair, toque no cadeado de novo e confirme a biometria, a senha do celular ou a senha do Snoop.',
+                  style: TextStyle(color: _dim, fontSize: 13),
                 ),
-              const Divider(),
-              SwitchListTile(
-                value: snoopLock.lockOnViewer,
-                onChanged: (v) => snoopLock.setLockOnViewer(v),
-                title: const Text('Travar ao mostrar fotos'),
-                subtitle: const Text('Ativa o Modo Privativo ao abrir uma foto ou video'),
               ),
+              const Divider(),
               ListTile(
                 leading: const Icon(Icons.password),
                 title: const Text('Senha do cadeado'),
-                subtitle: Text(snoopLock.hasCustomPin ? 'Senha propria do Snoop' : 'Senha do celular'),
+                subtitle: Text(snoopLock.hasCustomPin ? 'Senha propria do Snoop' : 'Biometria ou senha do celular'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
@@ -134,7 +117,7 @@ class _SnoopLockSettingsPageState extends State<SnoopLockSettingsPage> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
                 child: Text(
-                  'Sem senha propria, o app pede a senha do celular (PIN, padrao, senha ou biometria). Com senha propria, so ela destrava - depois de 5 erros a senha do celular e liberada como alternativa.',
+                  'A biometria e a senha do celular funcionam sempre como alternativa. Com senha propria do Snoop, ela tambem destrava o cadeado.',
                   style: TextStyle(color: _dim, fontSize: 12),
                 ),
               ),

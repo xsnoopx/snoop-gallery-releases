@@ -10,8 +10,9 @@ Este projeto mantém os avisos de copyright originais; não é afiliado nem endo
 - Grade de fotos/vídeos por mês, dia, álbum, pasta, nome ou avaliação
 - Visualizador com zoom, vídeo (media_kit/libmpv: MP4, MKV, WebM, AVI, TS, FLV, etc.)
 - Interface com efeito **glass** nas barras, filtros e diálogos
-- **Modo Privativo**: cadeado na barra superior que fixa o app na tela (screen pinning), bloqueia capturas de tela (FLAG_SECURE) e pede senha do cadeado ou do aparelho para sair
-- Escopo do cadeado configurável: geral, só pastas selecionadas ou só álbuns selecionados
+- **Modo Privativo**: um toque no cadeado da barra superior entra em tela cheia, cobre o app inteiro, esconde as barras do sistema e bloqueia prints/gravações (FLAG_SECURE); o mesmo toque abre o desbloqueio por biometria, senha do celular ou senha própria do Snoop
+- **Ícone e nome do app**: nove opções de ícone/nome que começam com G (Gallery Snoop, Gallery, Gallery SNP, Gallery Glass, Gallery Rose, Gallery Neon, Gallery Lime, Gallery Gold e Snoop Gallery), com o nome traduzido para o idioma escolhido no app
+- Colagem, molduras em foto única, figurinhas, frases livres e editor de vídeo
 - Sem Firebase/Crashlytics, sem telemetria
 
 ## Build

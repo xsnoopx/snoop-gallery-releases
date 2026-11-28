@@ -21,6 +21,7 @@ import 'package:aves/ref/locale/usage.dart';
 import 'package:aves/ref/mime_types.dart';
 import 'package:aves/services/accessibility_service.dart';
 import 'package:aves/services/common/services.dart';
+import 'package:aves/services/snoop_launcher_icon_controller.dart';
 import 'package:aves/theme/colors.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/theme/text.dart';
@@ -201,7 +202,10 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
     _appModeNotifier.addListener(_onAppModeChanged);
 
     // Snoop Gallery: procura uma versão nova assim que o app abre
-    _appSetup.whenComplete(() {
+    _appSetup.whenComplete(() async {
+      // keeps the launcher icon/name in sync with the chosen option and app language
+      await snoopLauncherIcon.load();
+      await snoopLauncherIcon.apply();
       Future.delayed(const Duration(seconds: 5), () {
         if (!mounted) return;
         final context = navigatorKey.currentContext;

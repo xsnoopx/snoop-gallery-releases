@@ -52,6 +52,11 @@ enum EntryAction {
   // metadata / motion photo
   convertMotionPhotoToStillImage,
   viewMotionPhotoVideo,
+  // snoop
+  snoopResize,
+  snoopCollage,
+  snoopFrame,
+  snoopVideoEdit,
   // generic
   settings,
   debug,
@@ -105,6 +110,24 @@ class EntryActions {
     .rotateCCW,
     .rotateCW,
     .flip,
+  ];
+
+  /// Snoop-only edit actions, mirroring the collection edit menu inside the viewer.
+  static const snoop = <EntryAction>[
+    .snoopResize,
+    .snoopCollage,
+    .snoopFrame,
+    .snoopVideoEdit,
+  ];
+
+  /// Metadata edit actions, mirroring the collection edit menu inside the viewer.
+  static const metadataEdit = <EntryAction>[
+    .editDate,
+    .editLocation,
+    .editTitleDescription,
+    .editRating,
+    .editTags,
+    .removeMetadata,
   ];
 
   static const trashed = <EntryAction>[

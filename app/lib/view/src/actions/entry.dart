@@ -2,7 +2,7 @@ import 'package:aves/theme/colors.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves_model/aves_model.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 extension ExtraEntryActionView on EntryAction {
   String getText(BuildContext context) {
@@ -67,6 +67,11 @@ extension ExtraEntryActionView on EntryAction {
       // metadata / motion photo
       .convertMotionPhotoToStillImage => l10n.entryActionConvertMotionPhotoToStillImage,
       .viewMotionPhotoVideo => l10n.entryActionViewMotionPhotoVideo,
+      // snoop
+      .snoopResize => 'Ajustar tamanho',
+      .snoopCollage => 'Criar colagem',
+      .snoopFrame => 'Colocar moldura',
+      .snoopVideoEdit => 'Editar vídeo',
       // generic
       .settings => l10n.viewerActionSettings,
       .debug => 'Debug',
@@ -146,6 +151,11 @@ extension ExtraEntryActionView on EntryAction {
       // metadata / motion photo
       .convertMotionPhotoToStillImage => AIcons.convertToStillImage,
       .viewMotionPhotoVideo => AIcons.openVideoPart,
+      // snoop
+      .snoopResize => Icons.photo_size_select_large,
+      .snoopCollage => Icons.grid_view,
+      .snoopFrame => Icons.filter_frames,
+      .snoopVideoEdit => Icons.movie_edit,
       // generic
       .settings => AIcons.settings,
       .debug => AIcons.debug,

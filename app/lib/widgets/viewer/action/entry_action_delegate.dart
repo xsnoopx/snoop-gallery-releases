@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:aves/app_mode.dart';
 import 'package:aves/model/device.dart';
@@ -31,6 +32,9 @@ import 'package:aves/widgets/dialogs/aves_dialog.dart';
 import 'package:aves/widgets/dialogs/convert_entry_dialog.dart';
 import 'package:aves/widgets/dialogs/entry_editors/rename_entry_dialog.dart';
 import 'package:aves/widgets/settings/settings_page.dart';
+import 'package:aves/widgets/snoop/snoop_collage_page.dart';
+import 'package:aves/widgets/snoop/snoop_frame_page.dart';
+import 'package:aves/widgets/snoop/snoop_image_editor.dart';
 import 'package:aves/widgets/snoop/snoop_video_editor.dart';
 import 'package:aves/widgets/viewer/action/entry_info_action_delegate.dart';
 import 'package:aves/widgets/viewer/action/printer.dart';
@@ -115,6 +119,13 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
           return device.canPinShortcut;
         case .edit:
           return canWrite;
+        case .snoopResize:
+        case .snoopFrame:
+          return canWrite && targetEntry.isImage;
+        case .snoopCollage:
+          return canWrite && targetEntry.isImage && collection != null;
+        case .snoopVideoEdit:
+          return canWrite && targetEntry.isPureVideo;
         case .copyToClipboard:
         case .open:
         case .setAs:
@@ -169,6 +180,10 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
       case .rename:
       case .copy:
       case .move:
+      case .snoopResize:
+      case .snoopCollage:
+      case .snoopFrame:
+      case .snoopVideoEdit:
         return !availability.isLocked;
       default:
         return true;
@@ -268,6 +283,14 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
             await showNoMatchingAppDialog(context);
           }
         });
+      case .snoopResize:
+        _snoopResize(context, targetEntry);
+      case .snoopCollage:
+        _snoopCollage(context, targetEntry);
+      case .snoopFrame:
+        _snoopFrame(context, targetEntry);
+      case .snoopVideoEdit:
+        _editVideo(context, targetEntry);
       case .open:
         appService.open(targetEntry.uri, targetEntry.mimeTypeAnySubtype, forceChooser: true).then((success) {
           if (!success) showNoMatchingAppDialog(context);
@@ -315,6 +338,98 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
     if (saved == true && context.mounted) {
       showFeedback(context, FeedbackType.info, 'Vídeo salvo em Movies/Snoop Gallery');
     }
+  }
+
+  Future<void> _snoopResize(BuildContext context, AvesEntry entry) async {
+    if (!entry.isImage) return;
+    if (!await checkStoragePermissionForAlbums(context, {entry.directory}.nonNulls.toSet(), entries: {entry})) return;
+
+    final result = await showAvesDialog<(double, int)>(
+      context: context,
+      builder: (context) => SnoopResizeDialog(width: entry.width, height: entry.height),
+      routeSettings: const RouteSettings(name: SnoopResizeDialog.routeName),
+    );
+    if (result == null || !context.mounted) return;
+    final (scale, quality) = result;
+
+    await _runSnoopJob(
+      context,
+      title: 'Redimensionando…',
+      successMessage: 'Cópia criada',
+      job: () async {
+        final bytes = await resizeSnoopImage(entry, scale: scale, quality: quality);
+        if (bytes == null) return false;
+        final width = math.max(1, (entry.width * scale).round());
+        final height = math.max(1, (entry.height * scale).round());
+        final basename = '${entry.bestTitle ?? 'foto'}_${width}x$height';
+        return saveSnoopImage(entry, basename: basename, bytes: bytes);
+      },
+    );
+  }
+
+  Future<void> _snoopCollage(BuildContext context, AvesEntry entry) async {
+    final available = collection?.sortedEntries.where((entry) => entry.isImage).toList();
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: SnoopCollagePage.routeName),
+        builder: (context) => SnoopCollagePage(entries: [entry], available: available, pickMoreOnStart: true),
+      ),
+    );
+    if (saved == true && context.mounted) {
+      showFeedback(context, FeedbackType.info, 'Colagem criada');
+    }
+  }
+
+  Future<void> _snoopFrame(BuildContext context, AvesEntry entry) async {
+    if (!await checkStoragePermissionForAlbums(context, {entry.directory}.nonNulls.toSet(), entries: {entry})) return;
+
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: SnoopFramePage.routeName),
+        builder: (context) => SnoopFramePage(entries: [entry]),
+      ),
+    );
+    if (saved == true && context.mounted) {
+      showFeedback(context, FeedbackType.info, 'Moldura aplicada');
+    }
+  }
+
+  /// Runs [job] behind a blocking progress dialog.
+  Future<void> _runSnoopJob(
+    BuildContext context, {
+    required String title,
+    required String successMessage,
+    required Future<bool> Function() job,
+  }) async {
+    unawaited(
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              children: [
+                const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+                const SizedBox(width: 20),
+                Expanded(child: Text(title)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    // let the dialog show before the heavy work starts
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+
+    var ok = false;
+    try {
+      ok = await job();
+    } finally {
+      if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    }
+    if (!context.mounted) return;
+    showFeedback(context, ok ? FeedbackType.info : FeedbackType.warn, ok ? successMessage : 'Não foi possível criar o arquivo');
   }
 
   Future<void> _handleEditResult(BuildContext context, String? resultUri, String? mimeType) async {

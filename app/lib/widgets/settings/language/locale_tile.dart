@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:aves/model/settings/settings.dart';
+import 'package:aves/services/snoop_launcher_icon_controller.dart';
 import 'package:aves/theme/durations.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/settings/language/locale_selection_page.dart';
@@ -39,6 +40,8 @@ class const LocaleTile({super.key}) extends StatelessWidget {
         await Future.pause(ADurations.pageTransitionLoose * timeDilation);
         if (value != null) {
           settings.basicLocale = value == systemLocaleOption ? null : value;
+          // the launcher label is localized per app language
+          await snoopLauncherIcon.apply();
         }
       },
     );

@@ -8,7 +8,7 @@ publish_to: none
 # - edit GitHub changelog:     /CHANGELOG.md
 # - edit Play Store changelog: /whatsnew/whatsnew-en-US
 # - run `scripts/apply_version_bump.sh`
-version: 1.0.9+10
+version: 1.0.10+11
 
 environment:
   # this project bundles Flutter SDK via `flutter_wrapper`
@@ -162,6 +162,7 @@ flutter:
     - assets/
     - assets/flags/
     - assets/map_samples/
+    - assets/snoop_icons/
   generate: true
   uses-material-design: true
 

@@ -5,6 +5,8 @@ import 'package:aves/services/common/services.dart';
 import 'package:aves/services/snoop_lock_service.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
 
 /// Snoop Gallery: state of the "Modo Privativo" (presentation lock).
 ///
@@ -22,8 +24,11 @@ class SnoopLockController extends ChangeNotifier {
 
   final SnoopLockService _service = SnoopLockService();
 
+  final LocalAuthentication _auth = LocalAuthentication();
+
   bool _loaded = false;
   bool _active = false;
+  bool _hasDeviceCredential = false;
   int _failedAttempts = 0;
   String? _pinHash;
   String? _pinSalt;
@@ -42,8 +47,9 @@ class SnoopLockController extends ChangeNotifier {
 
   int get remainingAttempts => max(0, maxAttempts - _failedAttempts);
 
-  /// After [maxAttempts] wrong PINs the device credential becomes available as a fallback.
-  bool get canUseDeviceCredential => !hasCustomPin || _failedAttempts >= maxAttempts;
+  /// The device credential (PIN/pattern/password/biometric) is always accepted as a fallback,
+  /// as long as the phone itself is protected by one.
+  bool get canUseDeviceCredential => _hasDeviceCredential;
 
   SnoopLockScope get scope => _scope;
 
@@ -62,6 +68,7 @@ class SnoopLockController extends ChangeNotifier {
     _folders = _readSet(await securityService.readValue<String>(_foldersKey));
     _albums = _readSet(await securityService.readValue<String>(_albumsKey));
     _lockOnViewer = (await securityService.readValue<bool>(_lockOnViewerKey)) ?? true;
+    _hasDeviceCredential = await _service.hasDeviceCredential();
     _active = await _service.refresh();
     _loaded = true;
     notifyListeners();
@@ -87,7 +94,10 @@ class SnoopLockController extends ChangeNotifier {
 
   /// Whether the lock can be opened again: an app PIN is set, or the device has a credential.
   /// Without either of them activating the lock would trap the user in the lock screen.
-  Future<bool> canProtect() async => hasCustomPin || await _service.hasDeviceCredential();
+  Future<bool> canProtect() async {
+    await load();
+    return hasCustomPin || await _service.hasDeviceCredential();
+  }
 
   Future<bool> activate() async {
     final ok = await _service.enter();
@@ -123,8 +133,34 @@ class SnoopLockController extends ChangeNotifier {
     return false;
   }
 
+  /// Whether this device offers biometrics (fingerprint/face) to unlock.
+  Future<bool> canUseBiometric() async {
+    try {
+      if (!await _auth.isDeviceSupported()) return false;
+      if (!await _auth.canCheckBiometrics) return false;
+      // hardware on board but nothing enrolled shows a prompt that never succeeds
+      final enrolled = await _auth.getAvailableBiometrics();
+      return enrolled.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Biometric check without leaving the locked mode.
+  Future<bool> unlockSessionWithBiometric({String reason = 'Desbloquear o Snoop Gallery'}) async {
+    try {
+      final ok = await _auth.authenticate(localizedReason: reason);
+      if (ok) {
+        _failedAttempts = 0;
+        notifyListeners();
+      }
+      return ok;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Device credential check without leaving the locked mode.
-  /// Allowed when no app PIN is set or the attempts are exhausted.
   Future<bool> unlockSessionWithDeviceCredential() async {
     if (!canUseDeviceCredential) return false;
     final ok = await _service.verifyDeviceCredential();

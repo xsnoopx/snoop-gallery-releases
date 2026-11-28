@@ -42,12 +42,15 @@ const _captionAligns = <String>['Topo', 'Base esq.', 'Base centro', 'Base dir.']
 const _shapes = <String>['Quadrado', 'Cantos arredondados', 'Círculo'];
 
 class SnoopCollagePage extends StatefulWidget {
-  const SnoopCollagePage({super.key, required this.entries, this.available});
+  const SnoopCollagePage({super.key, required this.entries, this.available, this.pickMoreOnStart = false});
 
   final List<AvesEntry> entries;
 
   /// Every image of the current collection, used by the "Adicionar" tool.
   final List<AvesEntry>? available;
+
+  /// When opened from the viewer with a single photo, ask for the other photos right away.
+  final bool pickMoreOnStart;
 
   static const routeName = 'snoop-collage';
 
@@ -110,6 +113,11 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
     }
     _syncLayouts();
     _load();
+    if (widget.pickMoreOnStart && _entries.length < 2) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _addPhotos();
+      });
+    }
   }
 
   void _syncLayouts({bool reset = false}) {
@@ -916,10 +924,16 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
         added.add(entry);
       }
     }
+    final images = <String, ui.Image>{};
+    for (final entry in added) {
+      final image = await _decodePreview(loaded[entry.uri]!);
+      if (image != null) images[entry.uri] = image;
+    }
     if (!mounted) return;
     setState(() {
       _entries.addAll(added);
       _bytes.addAll(loaded);
+      _images.addAll(images);
       _transforms.clear();
       _syncLayouts(reset: !_mixMode);
     });
@@ -931,9 +945,12 @@ class _SnoopCollagePageState extends State<SnoopCollagePage> {
     final entry = picked.first;
     final bytes = await readSnoopEntryBytes(entry);
     if (!mounted || bytes == null) return;
+    final image = await _decodePreview(bytes);
+    if (!mounted) return;
     setState(() {
       _entries[index] = entry;
       _bytes[entry.uri] = bytes;
+      if (image != null) _images[entry.uri] = image;
       _transforms.remove(index);
       _syncLayouts();
     });

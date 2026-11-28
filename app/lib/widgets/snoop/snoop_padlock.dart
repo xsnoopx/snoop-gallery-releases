@@ -1,7 +1,10 @@
-import 'package:aves/model/source/collection_lens.dart';
+import 'dart:async';
+
+import 'package:aves/model/device.dart';
 import 'package:aves/services/snoop_lock_controller.dart';
+import 'package:aves/widgets/snoop/snoop_settings.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
 
 const _gold = Color(0xFFFFC42E);
 const _surface = Color(0xFF151020);
@@ -27,6 +30,7 @@ class _SnoopPadlockButtonState extends State<SnoopPadlockButton> {
 
   Future<void> _toggle() async {
     final messenger = ScaffoldMessenger.maybeOf(context);
+    await snoopLock.load();
     if (snoopLock.isActive) {
       final unlocked = await showSnoopUnlockSheet(context);
       if (unlocked) {
@@ -34,12 +38,18 @@ class _SnoopPadlockButtonState extends State<SnoopPadlockButton> {
       }
       return;
     }
-    if (!_contentInScope()) {
-      messenger?.showSnackBar(const SnackBar(content: Text('O cadeado só atua nas pastas/álbuns escolhidos em Ajustes › Modo Privativo')));
-      return;
-    }
     if (!await snoopLock.canProtect()) {
-      messenger?.showSnackBar(const SnackBar(content: Text('Defina a senha do cadeado em Ajustes › Modo Privativo antes de usar o bloqueio')));
+      // nothing to confirm yet: send the user straight to the lock settings so the
+      // padlock never dead-ends on a snack bar
+      messenger?.showSnackBar(const SnackBar(content: Text('Crie a senha do cadeado para ativar o Modo Privativo')));
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute(
+            settings: const RouteSettings(name: SnoopLockSettingsPage.routeName),
+            builder: (_) => const SnoopLockSettingsPage(),
+          ),
+        );
+      }
       return;
     }
     final ok = await snoopLock.activate();
@@ -48,39 +58,10 @@ class _SnoopPadlockButtonState extends State<SnoopPadlockButton> {
       return;
     }
     if (!mounted) return;
-    // Snoop Gallery: the protection is enforced in app (no system screen pinning dialog/hint).
-    // The gallery stays fully usable: captures are blocked and the app asks for the PIN again
-    // whenever it comes back from the background. The action locks right away on demand.
-    messenger?.showSnackBar(
-      SnackBar(
-        content: const Text('Modo Privativo ativo · capturas bloqueadas'),
-        duration: const Duration(seconds: 6),
-        action: SnackBarAction(label: 'Travar agora', onPressed: _lockNow),
-      ),
-    );
-  }
-
-  void _lockNow() {
-    if (!snoopLock.isActive) return;
+    // Snoop Gallery: tapping the padlock locks right away. The lock page takes over the
+    // whole screen, blocks the gallery behind it, and captures stay blocked with FLAG_SECURE.
+    messenger?.hideCurrentSnackBar();
     Navigator.of(context, rootNavigator: true).push(SnoopLockPage.route());
-  }
-
-  /// The padlock is only actionable when the visible content belongs to the
-  /// scope configured in Settings (general / selected folders / selected albums).
-  bool _contentInScope() {
-    final scope = snoopLock.scope;
-    if (scope == SnoopLockScope.general) return true;
-    final allowed = scope == SnoopLockScope.folders ? snoopLock.folders : snoopLock.albums;
-    if (allowed.isEmpty) return false;
-    try {
-      final lens = Provider.of<CollectionLens>(context, listen: false);
-      final entries = lens.sortedEntries;
-      if (entries.isEmpty) return false;
-      return entries.every((entry) => allowed.contains(entry.directory));
-    } catch (_) {
-      // outside a collection page (e.g. viewer): keep the padlock usable
-      return true;
-    }
   }
 
   @override
@@ -129,8 +110,28 @@ class _SnoopUnlockSheetState extends State<SnoopUnlockSheet> {
   static const _pinLength = 4;
 
   String _pin = '';
+  // `_busy` only gates the PIN submit, so a hanging biometric prompt can never lock the keypad
   bool _busy = false;
+  bool _authing = false;
+  bool _bioAvailable = false;
+  bool _bioPrompted = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final available = await snoopLock.canUseBiometric();
+      if (!mounted) return;
+      setState(() => _bioAvailable = available);
+      // the biometric prompt comes up right away; cancelling it leaves the PIN/keypad below
+      if (available && !_bioPrompted && !_authing) {
+        _bioPrompted = true;
+        // fire and forget: the keypad stays usable while the prompt is up
+        unawaited(_useBiometric());
+      }
+    });
+  }
 
   void _append(String digit) {
     if (_busy || _pin.length >= _pinLength) return;
@@ -168,20 +169,50 @@ class _SnoopUnlockSheetState extends State<SnoopUnlockSheet> {
     });
   }
 
-  Future<void> _useDeviceCredential() async {
-    if (_busy) return;
+  Future<void> _useBiometric() async {
+    if (_authing || _busy) return;
     setState(() {
-      _busy = true;
+      _authing = true;
       _error = null;
     });
-    final ok = widget.leaveMode ? await snoopLock.unlockWithDeviceCredential() : await snoopLock.unlockSessionWithDeviceCredential();
+    var ok = false;
+    try {
+      // a biometry-less device can leave the prompt pending forever: never hang the sheet
+      ok = await snoopLock
+          .unlockSessionWithBiometric()
+          .timeout(const Duration(seconds: 45), onTimeout: () => false);
+    } catch (_) {
+      ok = false;
+    }
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop(true);
       return;
     }
     setState(() {
-      _busy = false;
+      _authing = false;
+    });
+  }
+
+  Future<void> _useDeviceCredential() async {
+    if (_authing || _busy) return;
+    setState(() {
+      _authing = true;
+      _error = null;
+    });
+    var ok = false;
+    try {
+      ok = widget.leaveMode ? await snoopLock.unlockWithDeviceCredential() : await snoopLock.unlockSessionWithDeviceCredential();
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _authing = false;
       _error = 'Não foi possível confirmar a senha do celular.';
     });
   }
@@ -189,82 +220,95 @@ class _SnoopUnlockSheetState extends State<SnoopUnlockSheet> {
   @override
   Widget build(BuildContext context) {
     final hasPin = snoopLock.hasCustomPin;
-    final canFallback = snoopLock.canUseDeviceCredential;
+    final canDevice = snoopLock.canUseDeviceCredential;
     return SafeArea(
       top: false,
-      child: Container(
-        margin: const EdgeInsets.all(10),
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-        decoration: BoxDecoration(
-          color: _surface.withValues(alpha: 0.98),
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: _line),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 44,
-              height: 4,
-              decoration: BoxDecoration(color: _line, borderRadius: BorderRadius.circular(2)),
-            ),
-            const SizedBox(height: 18),
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: _gold.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
+      child: SingleChildScrollView(
+        child: Container(
+          margin: const EdgeInsets.all(10),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          decoration: BoxDecoration(
+            color: _surface.withValues(alpha: 0.98),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: _line),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 44,
+                height: 4,
+                decoration: BoxDecoration(color: _line, borderRadius: BorderRadius.circular(2)),
               ),
-              child: const Icon(Icons.lock, color: _gold, size: 28),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Modo Privativo',
-              style: TextStyle(color: _tx, fontSize: 20, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              hasPin ? 'Digite a senha do cadeado' : 'Confirme a senha do celular para destravar',
-              style: const TextStyle(color: _dim, fontSize: 14),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 18),
-            if (hasPin) ...[
-              _buildDots(),
+              const SizedBox(height: 18),
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: _gold.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.lock, color: _gold, size: 28),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Modo Privativo',
+                style: TextStyle(color: _tx, fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                hasPin ? 'Digite a senha do cadeado ou use a biometria' : 'Confirme a biometria ou a senha do celular',
+                style: const TextStyle(color: _dim, fontSize: 14),
+                textAlign: TextAlign.center,
+              ),
               if (_error != null) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Text(
                   _error!,
                   style: const TextStyle(color: _danger, fontSize: 13),
                   textAlign: TextAlign.center,
                 ),
               ],
-              const SizedBox(height: 14),
-              _buildKeypad(),
-            ],
-            if (!hasPin || canFallback) ...[
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: _busy ? null : _useDeviceCredential,
-                icon: const Icon(Icons.fingerprint),
-                label: const Text('Usar senha do celular'),
+              const SizedBox(height: 18),
+              if (_bioAvailable) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: (_busy || _authing) ? null : _useBiometric,
+                    icon: const Icon(Icons.fingerprint),
+                    label: const Text('Desbloquear com biometria'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _gold,
+                      foregroundColor: Colors.black,
+                      minimumSize: const Size.fromHeight(46),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (hasPin) ...[
+                _buildDots(),
+                const SizedBox(height: 14),
+                _buildKeypad(),
+                const SizedBox(height: 10),
+              ],
+              if (canDevice)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: (_busy || _authing) ? null : _useDeviceCredential,
+                    icon: const Icon(Icons.password),
+                    label: const Text('Usar a senha do celular'),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                  ),
+                ),
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Continuar bloqueado', style: TextStyle(color: _dim)),
               ),
             ],
-            if (!hasPin && _error != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _error!,
-                style: const TextStyle(color: _danger, fontSize: 13),
-                textAlign: TextAlign.center,
-              ),
-            ],
-            const SizedBox(height: 6),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Continuar bloqueado', style: TextStyle(color: _dim)),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -364,10 +408,23 @@ class _SnoopLockPageState extends State<SnoopLockPage> {
   @override
   void initState() {
     super.initState();
+    // full screen lock: the status/navigation bars are hidden while the page is up
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     // the lock screen owns the whole screen: hide any snack bar left behind
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
     });
+  }
+
+  @override
+  void dispose() {
+    // give the bars back to the gallery in whatever mode the device supports
+    if (device.supportEdgeToEdgeUIMode) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    } else {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values);
+    }
+    super.dispose();
   }
 
   Future<void> _unlock() async {

@@ -241,11 +241,18 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
       action: action,
     );
     final showOrientationActions = EntryActions.orientationActions.any(isVisible);
-    final topLevelActions = widget.topLevelActions;
+    // the viewer 'Edit' panel mirrors the collection edit menu for the open entry
+    final editPanelActions = [
+      ...EntryActions.snoop.where(isVisible),
+      ...EntryActions.metadataEdit.where(isVisible),
+    ];
+    final hasEditPanel = showOrientationActions || editPanelActions.isNotEmpty;
+    // 'Edit' (open with another app) is replaced by the edit panel above
+    final topLevelActions = widget.topLevelActions.whereNot((action) => action == EntryAction.edit);
     final exportActions = widget.exportActions;
     final videoActions = widget.videoActions;
 
-    final hasOverflowMenu = showOrientationActions || topLevelActions.isNotEmpty || exportActions.isNotEmpty || videoActions.isNotEmpty;
+    final hasOverflowMenu = hasEditPanel || topLevelActions.isNotEmpty || exportActions.isNotEmpty || videoActions.isNotEmpty;
     final animations = context.select<Settings, AccessibilityAnimations>((v) => v.accessibilityAnimations);
     return Selector<VideoConductor, AvesVideoController?>(
       selector: (context, vc) => vc.getController(pageEntry),
@@ -269,7 +276,17 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
                           final exportInternalActions = exportActions.whereNot(EntryActions.exportExternal.contains).toList();
                           final exportExternalActions = exportActions.where(EntryActions.exportExternal.contains).toList();
                           return [
-                            if (showOrientationActions) _buildRotateAndFlipMenuItems(context),
+                            if (hasEditPanel)
+                              PopupMenuExpansionPanel<EntryAction>(
+                                value: 'edit',
+                                expandedNotifier: _popupExpandedNotifier,
+                                icon: AIcons.edit,
+                                title: context.l10n.collectionActionEdit,
+                                items: [
+                                  if (showOrientationActions) _buildRotateAndFlipMenuItems(context),
+                                  ...editPanelActions.map((action) => _buildPopupMenuItem(context, action, videoController)),
+                                ],
+                              ),
                             ...topLevelActions.map((action) => _buildPopupMenuItem(context, action, videoController)),
                             if (exportActions.isNotEmpty)
                               PopupMenuExpansionPanel<EntryAction>(

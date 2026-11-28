@@ -44,6 +44,7 @@ import deckers.thibault.aves.channel.calls.MediaStoreHandler
 import deckers.thibault.aves.channel.calls.MetadataEditHandler
 import deckers.thibault.aves.channel.calls.MetadataFetchHandler
 import deckers.thibault.aves.channel.calls.SecurityHandler
+import deckers.thibault.aves.channel.calls.SnoopLauncherHandler
 import deckers.thibault.aves.channel.calls.SnoopLockHandler
 import deckers.thibault.aves.channel.calls.SnoopUpdateHandler
 import deckers.thibault.aves.channel.calls.SnoopVideoEditHandler
@@ -176,6 +177,7 @@ open class MainActivity : FlutterFragmentActivity() {
         MethodChannel(messenger, MetadataEditHandler.CHANNEL).setMethodCallHandler(MetadataEditHandler(this))
         MethodChannel(messenger, MetadataFetchHandler.CHANNEL).setMethodCallHandler(MetadataFetchHandler(this))
         MethodChannel(messenger, SecurityHandler.CHANNEL).setMethodCallHandler(SecurityHandler(this))
+        MethodChannel(messenger, SnoopLauncherHandler.CHANNEL).setMethodCallHandler(SnoopLauncherHandler(this))
         MethodChannel(messenger, SnoopLockHandler.CHANNEL).setMethodCallHandler(SnoopLockHandler(this))
         MethodChannel(messenger, SnoopUpdateHandler.CHANNEL).setMethodCallHandler(SnoopUpdateHandler(this))
         MethodChannel(messenger, SnoopVideoEditHandler.CHANNEL).setMethodCallHandler(SnoopVideoEditHandler(this))

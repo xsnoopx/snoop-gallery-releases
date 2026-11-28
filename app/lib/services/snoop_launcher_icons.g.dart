@@ -1,0 +1,10 @@
+// GENERATED FILE - run dart run tool/gen_snoop_launcher.dart to refresh.
+
+/// Languages with their own launcher label for each icon option.
+const List<String> snoopLauncherLanguages = ["en","pt","es","fr","de","it","ru","zh","ja","ko"];
+
+/// Launcher labels per language, in the same order as the icon options.
+const Map<String, List<String>> snoopLauncherLabels = {"en":["Gallery Snoop","Gallery","Gallery SNP","Gallery Glass","Gallery Rose","Gallery Neon","Gallery Lime","Gallery Gold","Snoop Gallery"],"pt":["Galeria Snoop","Galeria","Galeria SNP","Galeria Glass","Galeria Rose","Galeria Neon","Galeria Lime","Galeria Gold","Snoop Gallery"],"es":["Galería Snoop","Galería","Galería SNP","Galería Glass","Galería Rose","Galería Neon","Galería Lime","Galería Gold","Snoop Gallery"],"fr":["Galerie Snoop","Galerie","Galerie SNP","Galerie Glass","Galerie Rose","Galerie Neon","Galerie Lime","Galerie Gold","Snoop Gallery"],"de":["Galerie Snoop","Galerie","Galerie SNP","Galerie Glass","Galerie Rose","Galerie Neon","Galerie Lime","Galerie Gold","Snoop Gallery"],"it":["Galleria Snoop","Galleria","Galleria SNP","Galleria Glass","Galleria Rose","Galleria Neon","Galleria Lime","Galleria Gold","Snoop Gallery"],"ru":["Галерея Snoop","Галерея","Галерея SNP","Галерея Glass","Галерея Rose","Галерея Neon","Галерея Lime","Галерея Gold","Snoop Gallery"],"zh":["图库 Snoop","图库","图库 SNP","图库 Glass","图库 Rose","图库 Neon","图库 Lime","图库 Gold","Snoop Gallery"],"ja":["ギャラリー Snoop","ギャラリー","ギャラリー SNP","ギャラリー Glass","ギャラリー Rose","ギャラリー Neon","ギャラリー Lime","ギャラリー Gold","Snoop Gallery"],"ko":["갤러리 Snoop","갤러리","갤러리 SNP","갤러리 Glass","갤러리 Rose","갤러리 Neon","갤러리 Lime","갤러리 Gold","Snoop Gallery"]};
+
+/// Preview assets for the in-app picker, in the same order.
+const List<String> snoopLauncherPreviews = ["assets/snoop_icons/snoop_1.png","assets/snoop_icons/snoop_2.png","assets/snoop_icons/snoop_3.png","assets/snoop_icons/snoop_4.png","assets/snoop_icons/snoop_5.png","assets/snoop_icons/snoop_6.png","assets/snoop_icons/snoop_7.png","assets/snoop_icons/snoop_8.png","assets/snoop_icons/snoop_9.png"];
